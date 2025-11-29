@@ -1,0 +1,518 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics - Chantier Studio Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1><i class="bi bi-graph-up"></i> Analytics & Indicateurs de Performance</h1>
+            <p class="text-muted">Vue analytique complète du projet avec KPIs, tendances et statistiques avancées</p>
+        </div>
+        <div class="btn-group">
+            <button class="btn btn-outline-primary" onclick="exportAllChartsAsImages()">
+                <i class="bi bi-image"></i> Exporter les graphiques
+            </button>
+            <button class="btn btn-outline-danger" onclick="window.print()">
+                <i class="bi bi-file-earmark-pdf"></i> Imprimer / PDF
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- KPIs Principaux -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">Taux de complétion</h6>
+                        <h2 class="mb-0">{{ kpis.tasks.completion_rate }}%</h2>
+                        <small>{{ kpis.tasks.completed }}/{{ kpis.tasks.total }} tâches</small>
+                    </div>
+                    <div class="fs-1 text-primary">
+                        <i class="bi bi-check-circle"></i>
+                    </div>
+                </div>
+                <div class="progress mt-2" style="height: 6px;">
+                    <div class="progress-bar bg-primary" style="width: {{ kpis.tasks.completion_rate }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card {% if kpis.budget.status == 'critical' %}danger{% elif kpis.budget.status == 'warning' %}warning{% else %}success{% endif %}">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">Variance Budget</h6>
+                        <h2 class="mb-0 {% if kpis.budget.variance > 0 %}text-danger{% else %}text-success{% endif %}">
+                            {{ kpis.budget.variance_pct }}%
+                        </h2>
+                        <small>{{ "%.2f"|format(kpis.budget.variance) }} €</small>
+                    </div>
+                    <div class="fs-1 {% if kpis.budget.variance > 0 %}text-danger{% else %}text-success{% endif %}">
+                        <i class="bi bi-{% if kpis.budget.variance > 0 %}arrow-up-circle{% else %}arrow-down-circle{% endif %}"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card success">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">Santé Stock</h6>
+                        <h2 class="mb-0">{{ kpis.materials.stock_health }}%</h2>
+                        <small>{{ kpis.materials.low_stock }} matériau(x) bas</small>
+                    </div>
+                    <div class="fs-1 text-success">
+                        <i class="bi bi-box-seam"></i>
+                    </div>
+                </div>
+                <div class="progress mt-2" style="height: 6px;">
+                    <div class="progress-bar bg-success" style="width: {{ kpis.materials.stock_health }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">Activité (7j)</h6>
+                        <h2 class="mb-0">{{ activity_summary.total_activity }}</h2>
+                        <small>actions effectuées</small>
+                    </div>
+                    <div class="fs-1 text-info">
+                        <i class="bi bi-activity"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Santé du Planning -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0"><i class="bi bi-calendar-check"></i> Santé du Planning</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-8">
+                        <div class="d-flex justify-content-around text-center">
+                            <div>
+                                <h3 class="text-success">{{ schedule_health.on_time }}</h3>
+                                <small class="text-muted">À temps</small>
+                            </div>
+                            <div>
+                                <h3 class="text-warning">{{ schedule_health.late }}</h3>
+                                <small class="text-muted">En retard</small>
+                            </div>
+                            <div>
+                                <h3 class="text-danger">{{ schedule_health.overdue }}</h3>
+                                <small class="text-muted">Dépassées</small>
+                            </div>
+                            <div>
+                                <h3 class="text-warning">{{ schedule_health.at_risk }}</h3>
+                                <small class="text-muted">À risque</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="text-center">
+                            <h2 class="mb-0 {% if schedule_health.health_score >= 80 %}text-success{% elif schedule_health.health_score >= 60 %}text-warning{% else %}text-danger{% endif %}">
+                                {{ schedule_health.health_score }}%
+                            </h2>
+                            <small class="text-muted">Score de santé</small>
+                            <div class="progress mt-2" style="height: 10px;">
+                                <div class="progress-bar {% if schedule_health.health_score >= 80 %}bg-success{% elif schedule_health.health_score >= 60 %}bg-warning{% else %}bg-danger{% endif %}"
+                                     style="width: {{ schedule_health.health_score }}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Graphiques Principaux -->
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h6 class="mb-0"><i class="bi bi-graph-up-arrow"></i> Progression dans le Temps (30 jours)</h6>
+            </div>
+            <div class="card-body">
+                <canvas id="timelineChart" style="max-height: 300px;"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h6 class="mb-0"><i class="bi bi-people-fill"></i> Productivité de l'Équipe</h6>
+            </div>
+            <div class="card-body">
+                <canvas id="teamProductivityChart" style="max-height: 300px;"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Stock des Matériaux -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0"><i class="bi bi-box-seam"></i> État des Stocks (Top 10 Matériaux)</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="materialsStockChart" style="max-height: 350px;"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Efficacité des Coûts -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-danger text-white">
+                <h5 class="mb-0"><i class="bi bi-cash-stack"></i> Efficacité des Coûts par Catégorie</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover">
+                        <thead>
+                            <tr>
+                                <th>Catégorie</th>
+                                <th class="text-end">Estimé</th>
+                                <th class="text-end">Réel</th>
+                                <th class="text-end">Variance</th>
+                                <th class="text-end">Variance %</th>
+                                <th class="text-center">Statut</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for cat in cost_efficiency.categories %}
+                            <tr>
+                                <td><strong>{{ cat.category }}</strong></td>
+                                <td class="text-end">{{ "%.2f"|format(cat.estimated) }} €</td>
+                                <td class="text-end">{{ "%.2f"|format(cat.actual) }} €</td>
+                                <td class="text-end {% if cat.variance > 0 %}text-danger{% elif cat.variance < 0 %}text-success{% endif %}">
+                                    {{ "%.2f"|format(cat.variance) }} €
+                                </td>
+                                <td class="text-end {% if cat.variance_pct > 10 %}text-danger{% elif cat.variance_pct > 0 %}text-warning{% else %}text-success{% endif %}">
+                                    {% if cat.variance_pct > 0 %}+{% endif %}{{ "%.1f"|format(cat.variance_pct) }}%
+                                </td>
+                                <td class="text-center">
+                                    {% if cat.status == 'over' %}
+                                        <span class="badge bg-danger">Dépassement</span>
+                                    {% elif cat.status == 'under' %}
+                                        <span class="badge bg-success">Sous-estimé</span>
+                                    {% else %}
+                                        <span class="badge bg-info">Conforme</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot class="table-light">
+                            <tr>
+                                <th>TOTAL</th>
+                                <th class="text-end">{{ "%.2f"|format(cost_efficiency.total_estimated) }} €</th>
+                                <th class="text-end">{{ "%.2f"|format(cost_efficiency.total_actual) }} €</th>
+                                <th class="text-end {% if cost_efficiency.total_actual > cost_efficiency.total_estimated %}text-danger{% else %}text-success{% endif %}">
+                                    {{ "%.2f"|format(cost_efficiency.total_actual - cost_efficiency.total_estimated) }} €
+                                </th>
+                                <th class="text-end {% if cost_efficiency.total_actual > cost_efficiency.total_estimated %}text-danger{% else %}text-success{% endif %}">
+                                    {% set total_var_pct = ((cost_efficiency.total_actual - cost_efficiency.total_estimated) / cost_efficiency.total_estimated * 100) if cost_efficiency.total_estimated > 0 else 0 %}
+                                    {% if total_var_pct > 0 %}+{% endif %}{{ "%.1f"|format(total_var_pct) }}%
+                                </th>
+                                <th></th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Résumé d'Activité Récente -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-secondary text-white">
+                <h5 class="mb-0"><i class="bi bi-clock-history"></i> Activité Récente ({{ activity_summary.period_days }} derniers jours)</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-md-3">
+                        <div class="p-3 border rounded">
+                            <h3 class="text-primary">{{ activity_summary.tasks_completed }}</h3>
+                            <small class="text-muted">Tâches complétées</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="p-3 border rounded">
+                            <h3 class="text-info">{{ activity_summary.tasks_created }}</h3>
+                            <small class="text-muted">Nouvelles tâches</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="p-3 border rounded">
+                            <h3 class="text-warning">{{ activity_summary.budget_changes }}</h3>
+                            <small class="text-muted">Modifications budget</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="p-3 border rounded">
+                            <h3 class="text-success">{{ activity_summary.journal_entries }}</h3>
+                            <small class="text-muted">Entrées journal</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// =====================================
+// Graphiques Analytics
+// =====================================
+
+// Attendre que Chart.js soit chargé et que le DOM soit prêt
+document.addEventListener('DOMContentLoaded', function() {
+    // Vérifier que Chart.js est disponible
+    if (typeof Chart === 'undefined') {
+        console.error('Chart.js n\'est pas chargé !');
+        return;
+    }
+
+    // Prepare data
+    const timelineCtx = document.getElementById('timelineChart').getContext('2d');
+    const timelineData = {{ chart_data.timeline_progress | tojson }};
+
+const teamProductivityCtx = document.getElementById('teamProductivityChart').getContext('2d');
+const teamProductivityData = {{ chart_data.team_productivity | tojson }};
+
+const materialsStockCtx = document.getElementById('materialsStockChart').getContext('2d');
+const materialsStockData = {{ chart_data.materials_stock | tojson }};
+
+const materialNames = materialsStockData.map(m => m.name);
+const currentStock = materialsStockData.map(m => m.current);
+const minimumStock = materialsStockData.map(m => m.minimum);
+const stockColors = materialsStockData.map(m => m.status === 'critical' ? '#dc3545' : '#198754');
+
+// Store chart instances for export
+const chartInstances = {
+    timeline: null,
+    teamProductivity: null,
+    materialsStock: null
+};
+
+// Update chart creation to store instances
+chartInstances.timeline = new Chart(timelineCtx, {
+    type: 'line',
+    data: {
+        labels: timelineData.labels,
+        datasets: [{
+            label: 'Tâches complétées (cumulatif)',
+            data: timelineData.values,
+            borderColor: '#2E86AB',
+            backgroundColor: 'rgba(46, 134, 171, 0.1)',
+            borderWidth: 3,
+            fill: true,
+            tension: 0.4,
+            pointRadius: 4,
+            pointBackgroundColor: '#2E86AB',
+            pointBorderColor: '#fff',
+            pointBorderWidth: 2
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    stepSize: 1
+                }
+            }
+        },
+        plugins: {
+            legend: {
+                display: true,
+                position: 'top'
+            }
+        }
+    }
+});
+
+chartInstances.teamProductivity = new Chart(teamProductivityCtx, {
+    type: 'bar',
+    data: {
+        labels: Object.keys(teamProductivityData),
+        datasets: [{
+            label: 'Tâches complétées',
+            data: Object.values(teamProductivityData),
+            backgroundColor: [
+                '#2E86AB',
+                '#06A77D',
+                '#F77F00',
+                '#D62828',
+                '#7209B7'
+            ],
+            borderWidth: 1,
+            borderColor: '#fff'
+        }]
+    },
+    options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            x: {
+                beginAtZero: true,
+                ticks: {
+                    stepSize: 1
+                }
+            }
+        },
+        plugins: {
+            legend: {
+                display: false
+            }
+        }
+    }
+});
+
+chartInstances.materialsStock = new Chart(materialsStockCtx, {
+    type: 'bar',
+    data: {
+        labels: materialNames,
+        datasets: [{
+            label: 'Stock actuel',
+            data: currentStock,
+            backgroundColor: stockColors,
+            borderWidth: 1,
+            borderColor: '#fff'
+        }, {
+            label: 'Stock minimum',
+            data: minimumStock,
+            backgroundColor: '#6c757d',
+            borderWidth: 1,
+            borderColor: '#fff',
+            borderDash: [5, 5]
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                beginAtZero: true
+            },
+            x: {
+                ticks: {
+                    maxRotation: 45,
+                    minRotation: 45
+                }
+            }
+        },
+        plugins: {
+            legend: {
+                position: 'top',
+                labels: {
+                    boxWidth: 12,
+                    font: {
+                        size: 11
+                    }
+                }
+            },
+            tooltip: {
+                callbacks: {
+                    afterLabel: function(context) {
+                        const index = context.dataIndex;
+                        const status = materialsStockData[index].status;
+                        return status === 'critical' ? '⚠️ ALERTE: Stock bas!' : '✓ Stock OK';
+                    }
+                }
+            }
+        }
+    }
+});
+
+// Function to export all charts as images
+function exportAllChartsAsImages() {
+    // Create a download for each chart
+    const charts = [
+        { instance: chartInstances.timeline, name: 'timeline_progress' },
+        { instance: chartInstances.teamProductivity, name: 'team_productivity' },
+        { instance: chartInstances.materialsStock, name: 'materials_stock' }
+    ];
+
+    charts.forEach(chart => {
+        if (chart.instance) {
+            const url = chart.instance.toBase64Image();
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${chart.name}_${new Date().toISOString().split('T')[0]}.png`;
+            link.click();
+        }
+    });
+
+    // Show success message
+    alert('✅ Graphiques exportés avec succès! Vérifiez vos téléchargements.');
+}
+
+}); // Fin DOMContentLoaded
+</script>
+
+<style>
+/* Print styles for PDF export */
+@media print {
+    .sidebar, .btn-group, .page-header .btn {
+        display: none !important;
+    }
+
+    .main-content {
+        padding: 0 !important;
+    }
+
+    .card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        margin-bottom: 20px;
+    }
+
+    .page-header h1 {
+        font-size: 24px;
+    }
+
+    canvas {
+        max-height: none !important;
+    }
+
+    @page {
+        margin: 1.5cm;
+    }
+}
+</style>
+
+{% endblock %}

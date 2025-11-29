@@ -1,0 +1,1826 @@
+{% extends "base.html" %}
+
+{% block title %}Planning - Chantier Studio Manager{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/frappe-gantt@0.6.1/dist/frappe-gantt.css">
+<style>
+.subtask {
+    background-color: #f8f9fa;
+}
+
+.subtask-level-1 {
+    background-color: #f8f9fa;
+}
+
+.subtask-level-2 {
+    background-color: #f1f3f5;
+}
+
+.subtask-level-3 {
+    background-color: #e9ecef;
+}
+
+.subtask-level-4 {
+    background-color: #dee2e6;
+}
+
+.subtask:hover {
+    background-color: #e9ecef !important;
+}
+
+.drag-handle {
+    cursor: move;
+}
+
+.drag-handle:hover {
+    background-color: #f0f0f0;
+}
+
+.sortable-ghost {
+    opacity: 0.4;
+    background-color: #dee2e6;
+}
+
+.sortable-chosen {
+    background-color: #e7f3ff;
+}
+
+/* Kanban styles */
+.kanban-column {
+    background-color: #f8f9fa;
+    padding: 10px;
+    border-radius: 5px;
+}
+
+.kanban-card {
+    background: white;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    cursor: move;
+    transition: all 0.2s;
+}
+
+.kanban-card:hover {
+    box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    transform: translateY(-2px);
+}
+
+.kanban-card-title {
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: #333;
+}
+
+.kanban-card-phase {
+    font-size: 0.85em;
+    color: #6c757d;
+    margin-bottom: 8px;
+}
+
+.kanban-card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85em;
+}
+
+.kanban-card-priority {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.8em;
+}
+
+.priority-1 { background-color: #dc3545; color: white; }
+.priority-2 { background-color: #ffc107; color: #333; }
+.priority-3 { background-color: #6c757d; color: white; }
+
+.kanban-card-depth {
+    font-size: 0.75em;
+    color: #6c757d;
+}
+
+/* Gantt styles */
+#gantt-chart {
+    overflow-x: auto;
+}
+
+.gantt .bar {
+    cursor: pointer;
+}
+
+/* Hide completed tasks */
+.hide-completed .task-completed {
+    display: none !important;
+}
+
+.hide-completed .kanban-card[data-status="COMPLETED"] {
+    display: none !important;
+}
+
+/* Expand/Collapse chevrons */
+.collapse-icon {
+    cursor: pointer;
+    margin-right: 8px;
+    transition: transform 0.2s;
+    display: inline-block;
+    user-select: none;
+}
+
+.collapse-icon:hover {
+    color: #007bff;
+}
+
+.collapse-icon.collapsed {
+    transform: rotate(-90deg);
+}
+
+/* Hidden children when collapsed */
+tr.collapsed-child {
+    display: none !important;
+}
+
+/* Drop zone indicator for hierarchy changes */
+.drag-drop-zone {
+    border: 2px dashed #007bff;
+    background-color: rgba(0, 123, 255, 0.1);
+}
+
+.can-drop-here {
+    border-left: 3px solid #28a745;
+    background-color: rgba(40, 167, 69, 0.05);
+}
+
+/* Calendar view styles */
+.calendar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 10px 10px 0 0;
+}
+
+.calendar-month-title {
+    font-size: 1.5em;
+    font-weight: bold;
+}
+
+.calendar-nav-btn {
+    background: rgba(255,255,255,0.2);
+    border: none;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.calendar-nav-btn:hover {
+    background: rgba(255,255,255,0.3);
+    transform: scale(1.05);
+}
+
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 1px;
+    background-color: #e0e0e0;
+    border: 1px solid #e0e0e0;
+}
+
+.calendar-day-header {
+    background-color: #f8f9fa;
+    padding: 12px;
+    text-align: center;
+    font-weight: 600;
+    color: #495057;
+    border-bottom: 2px solid #dee2e6;
+}
+
+.calendar-day {
+    background-color: white;
+    min-height: 120px;
+    padding: 8px;
+    position: relative;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.calendar-day:hover {
+    background-color: #f8f9fa;
+}
+
+.calendar-day.other-month {
+    background-color: #f8f9fa;
+    color: #adb5bd;
+}
+
+.calendar-day.today {
+    background-color: #e3f2fd;
+    border: 2px solid #2196f3;
+}
+
+.calendar-day-number {
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 8px;
+    font-size: 1.1em;
+}
+
+.calendar-day.other-month .calendar-day-number {
+    color: #adb5bd;
+}
+
+.calendar-task {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 4px 8px;
+    margin-bottom: 4px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.calendar-task:hover {
+    transform: translateX(2px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+
+.calendar-task.status-TODO {
+    background: linear-gradient(135deg, #6c757d 0%, #495057 100%);
+}
+
+.calendar-task.status-IN_PROGRESS {
+    background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+}
+
+.calendar-task.status-COMPLETED {
+    background: linear-gradient(135deg, #198754 0%, #146c43 100%);
+}
+
+.calendar-task.status-BLOCKED {
+    background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);
+}
+
+.calendar-more-tasks {
+    font-size: 0.8em;
+    color: #6c757d;
+    text-align: center;
+    margin-top: 4px;
+    font-weight: 500;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1><i class="bi bi-list-task"></i> Planning des Tâches</h1>
+            <p class="text-muted">Gestion et suivi des tâches par phase</p>
+        </div>
+        <div>
+            <!-- Boutons de vue -->
+            <div class="btn-group me-2" role="group">
+                <button type="button" class="btn btn-outline-primary active" id="btnViewList" onclick="switchView('list')">
+                    <i class="bi bi-list-ul"></i> Liste
+                </button>
+                <button type="button" class="btn btn-outline-primary" id="btnViewKanban" onclick="switchView('kanban')">
+                    <i class="bi bi-columns-gap"></i> Kanban
+                </button>
+                <button type="button" class="btn btn-outline-primary" id="btnViewGantt" onclick="switchView('gantt')">
+                    <i class="bi bi-calendar3"></i> Gantt
+                </button>
+                <button type="button" class="btn btn-outline-primary" id="btnViewCalendar" onclick="switchView('calendar')">
+                    <i class="bi bi-calendar-month"></i> Calendrier
+                </button>
+            </div>
+            <!-- Bouton afficher/cacher terminées -->
+            <button type="button" class="btn btn-outline-secondary me-2" id="btnToggleCompleted" onclick="toggleCompletedTasks()">
+                <i class="bi bi-eye-slash"></i> Masquer terminées
+            </button>
+            <!-- Bouton export Excel -->
+            <a href="/export/tasks/excel" class="btn btn-success me-2" title="Exporter vers Excel">
+                <i class="bi bi-file-earmark-excel"></i> Excel
+            </a>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newTaskModal">
+                <i class="bi bi-plus-circle"></i> Nouvelle tâche
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Nouvelle tâche -->
+<div class="modal fade" id="newTaskModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-plus-circle"></i> Créer une tâche</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="newTaskForm">
+                    <div class="mb-3">
+                        <label class="form-label">Phase</label>
+                        <input type="text" class="form-control" id="taskPhase" placeholder="Ex: Isolation acoustique" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Titre *</label>
+                        <input type="text" class="form-control" id="taskTitle" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" id="taskDescription" rows="3"></textarea>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Priorité</label>
+                            <select class="form-select" id="taskPriority">
+                                <option value="1">Haute</option>
+                                <option value="2">Moyenne</option>
+                                <option value="3" selected>Basse</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Durée (jours)</label>
+                            <input type="number" class="form-control" id="taskDays" min="1">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Assigné à</label>
+                        <select class="form-select" id="taskAssigned">
+                            <option value="">Non assigné</option>
+                            {% for user in users %}
+                            <option value="{{ user.name }}">
+                                {{ user.name }}
+                                {% if user.role == 'CHEF' %}
+                                    👷 Chef
+                                {% elif user.role == 'OUVRIER' %}
+                                    🔨 Ouvrier
+                                {% elif user.role == 'ADMIN' %}
+                                    🛡️ Admin
+                                {% elif user.role == 'FOURNISSEUR' %}
+                                    🚚 Fournisseur
+                                {% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Date de début</label>
+                            <input type="date" class="form-control" id="taskStartDate">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Deadline</label>
+                            <input type="date" class="form-control" id="taskEndDate">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="createTask()">Créer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Éditer tâche -->
+<div class="modal fade" id="editTaskModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-pencil"></i> Éditer la tâche</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editTaskForm">
+                    <input type="hidden" id="editTaskId">
+                    <div class="mb-3">
+                        <label class="form-label">Phase</label>
+                        <input type="text" class="form-control" id="editTaskPhase">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Titre *</label>
+                        <input type="text" class="form-control" id="editTaskTitle" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" id="editTaskDescription" rows="3"></textarea>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Statut</label>
+                            <select class="form-select" id="editTaskStatus">
+                                <option value="TODO">À faire</option>
+                                <option value="IN_PROGRESS">En cours</option>
+                                <option value="COMPLETED">Terminé</option>
+                                <option value="BLOCKED">Bloqué</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Priorité</label>
+                            <select class="form-select" id="editTaskPriority">
+                                <option value="1">Haute</option>
+                                <option value="2">Moyenne</option>
+                                <option value="3">Basse</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Durée (jours)</label>
+                            <input type="number" class="form-control" id="editTaskDays" min="1">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Assigné à</label>
+                            <select class="form-select" id="editTaskAssigned">
+                                <option value="">Non assigné</option>
+                                {% for user in users %}
+                                <option value="{{ user.name }}">
+                                    {{ user.name }}
+                                    {% if user.role == 'CHEF' %}
+                                        👷 Chef
+                                    {% elif user.role == 'OUVRIER' %}
+                                        🔨 Ouvrier
+                                    {% elif user.role == 'ADMIN' %}
+                                        🛡️ Admin
+                                    {% elif user.role == 'FOURNISSEUR' %}
+                                        🚚 Fournisseur
+                                    {% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Date de début</label>
+                            <input type="date" class="form-control" id="editTaskStartDate">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Deadline</label>
+                            <input type="date" class="form-control" id="editTaskEndDate">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="updateTask()">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Nouvelle sous-tâche -->
+<div class="modal fade" id="newSubtaskModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-plus-circle"></i> Créer une sous-tâche</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="newSubtaskForm">
+                    <input type="hidden" id="subtaskParentId">
+                    <input type="hidden" id="subtaskPhase">
+
+                    <div class="mb-3">
+                        <label class="form-label">Tâche parente</label>
+                        <input type="text" class="form-control" id="subtaskParentName" disabled>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Titre <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="subtaskTitle" placeholder="Ex: Installation panneau 1" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" id="subtaskDescription" rows="2" placeholder="Détails optionnels"></textarea>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Priorité</label>
+                            <select class="form-select" id="subtaskPriority">
+                                <option value="1">Haute</option>
+                                <option value="2">Moyenne</option>
+                                <option value="3" selected>Basse</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Durée estimée (jours)</label>
+                            <input type="number" class="form-control" id="subtaskDays" min="1">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="createSubtask()">Créer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Macro pour afficher récursivement une tâche et ses sous-tâches #}
+{% macro render_task(task, now) %}
+<tr data-task-id="{{ task.id }}" data-parent-id="{{ task.parent_task_id or '' }}"
+    class="{% if task.depth == 0 %}main-task{% else %}subtask subtask-level-{{ task.depth }}{% endif %}"
+    data-depth="{{ task.depth }}"
+    data-has-children="{{ 'true' if task.subtasks else 'false' }}">
+    <td class="drag-handle" style="cursor: move;" title="Glisser pour réorganiser ou déposer sur une autre tâche pour changer la hiérarchie">
+        <i class="bi bi-grip-vertical text-muted"></i>
+    </td>
+    <td class="text-muted">{% if task.depth > 0 %}<small>{% endif %}{{ task.id }}{% if task.depth > 0 %}</small>{% endif %}</td>
+    <td style="padding-left: {{ task.depth * 2 }}rem;">
+        {% if task.subtasks %}
+        <i class="bi bi-chevron-down collapse-icon" data-task-id="{{ task.id }}" title="Cliquer pour réduire/déployer"></i>
+        {% endif %}
+        {% if task.depth > 0 %}
+        {% for _ in range(task.depth) %}<i class="bi bi-arrow-return-right text-muted me-1"></i>{% endfor %}
+        {% endif %}
+        <span class="editable-cell editable-content" data-field="title" style="cursor: pointer;" title="Cliquer pour éditer">{% if task.depth == 0 %}<strong>{% endif %}{{ task.title }}{% if task.depth == 0 %}</strong>{% endif %}</span>
+        {% if task.description %}
+        <br><small class="text-muted editable-cell" data-field="description" style="cursor: pointer; margin-left: {{ (task.depth * 2) + 2.5 }}rem;">{{ task.description }}</small>
+        {% endif %}
+    </td>
+                        <td class="editable-cell" data-field="status" style="cursor: pointer;" title="Cliquer pour changer">
+                            <span class="badge badge-status-{{ task.status }}">
+                                {{ task.status.replace('_', ' ') }}
+                            </span>
+                        </td>
+                        <td class="editable-cell" data-field="priority" data-value="{{ task.priority }}" style="cursor: pointer;" title="Cliquer pour changer">
+                            {% if task.priority == 1 %}
+                                <span class="badge bg-danger">Haute</span>
+                            {% elif task.priority == 2 %}
+                                <span class="badge bg-warning">Moyenne</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Basse</span>
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell" data-field="estimated_days" data-value="{{ task.estimated_duration_days or '' }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            {% if task.estimated_duration_days %}
+                                {{ task.estimated_duration_days }} jour(s)
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell" data-field="start_date" data-value="{{ task.start_date.strftime('%Y-%m-%d') if task.start_date else '' }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            {% if task.start_date %}
+                                <small>{{ task.start_date.strftime('%d/%m/%Y') }}</small>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell" data-field="end_date" data-value="{{ task.end_date.strftime('%Y-%m-%d') if task.end_date else '' }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            {% if task.end_date %}
+                                <small class="{% if task.end_date < now and task.status != 'COMPLETED' %}text-danger{% endif %}">
+                                    {{ task.end_date.strftime('%d/%m/%Y') }}
+                                </small>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm" role="group">
+                                {% if task.status != 'IN_PROGRESS' %}
+                                <button class="btn btn-outline-primary" onclick="updateTaskStatus({{ task.id }}, 'IN_PROGRESS')" title="Démarrer">
+                                    <i class="bi bi-play-fill"></i>
+                                </button>
+                                {% endif %}
+                                {% if task.status != 'COMPLETED' %}
+                                <button class="btn btn-outline-success" onclick="updateTaskStatus({{ task.id }}, 'COMPLETED')" title="Terminer">
+                                    <i class="bi bi-check-circle"></i>
+                                </button>
+                                {% endif %}
+                                {% if task.status != 'BLOCKED' %}
+                                <button class="btn btn-outline-danger" onclick="updateTaskStatus({{ task.id }}, 'BLOCKED')" title="Bloquer">
+                                    <i class="bi bi-x-circle"></i>
+                                </button>
+                                {% endif %}
+                                <button class="btn btn-outline-secondary" onclick="deleteTask({{ task.id }})" title="Supprimer">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                                <button class="btn btn-outline-primary btn-sm" onclick="openAddSubtaskModal({{ task.id }}, '{{ task.phase }}')" title="Ajouter sous-tâche">
+                                    <i class="bi bi-plus-circle"></i> Sous-tâche
+                                </button>
+                            </div>
+                        </td>
+</tr>
+{# Appel récursif pour les sous-tâches #}
+{% if task.subtasks %}
+    {% for subtask in task.subtasks %}
+        {{ render_task(subtask, now) }}
+    {% endfor %}
+{% endif %}
+{% endmacro %}
+
+<!-- Vue Liste (hiérarchique) -->
+<div id="viewList" class="view-container">
+{# Affichage des tâches par phase #}
+{% for phase, tasks in tasks_by_phase.items() %}
+<div class="card mb-4">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">{{ phase }}</h5>
+        <span class="badge bg-light text-dark">{{ tasks|length }} tâche(s)</span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 30px;"></th>
+                        <th style="width: 50px;">#</th>
+                        <th>Titre</th>
+                        <th style="width: 120px;">Statut</th>
+                        <th style="width: 100px;">Priorité</th>
+                        <th style="width: 100px;">Durée</th>
+                        <th style="width: 110px;">Début</th>
+                        <th style="width: 110px;">Deadline</th>
+                        <th style="width: 250px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="sortable-tbody">
+                    {% for task in tasks %}
+                        {{ render_task(task, now) }}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+{% if not tasks_by_phase %}
+<div class="alert alert-info">
+    <i class="bi bi-info-circle"></i> Aucune tâche pour le moment.
+</div>
+{% endif %}
+</div>
+
+<!-- Vue Kanban -->
+<div id="viewKanban" class="view-container" style="display: none;">
+    <div class="row g-3">
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-header bg-secondary text-white">
+                    <h6 class="mb-0"><i class="bi bi-circle"></i> À faire</h6>
+                    <small id="kanban-todo-count">0 tâches</small>
+                </div>
+                <div class="card-body kanban-column" id="kanban-TODO" data-status="TODO" style="min-height: 500px;">
+                    <!-- Les cartes seront ajoutées ici par JavaScript -->
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h6 class="mb-0"><i class="bi bi-play-circle"></i> En cours</h6>
+                    <small id="kanban-in-progress-count">0 tâches</small>
+                </div>
+                <div class="card-body kanban-column" id="kanban-IN_PROGRESS" data-status="IN_PROGRESS" style="min-height: 500px;">
+                    <!-- Les cartes seront ajoutées ici par JavaScript -->
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-header bg-danger text-white">
+                    <h6 class="mb-0"><i class="bi bi-x-circle"></i> Bloqué</h6>
+                    <small id="kanban-blocked-count">0 tâches</small>
+                </div>
+                <div class="card-body kanban-column" id="kanban-BLOCKED" data-status="BLOCKED" style="min-height: 500px;">
+                    <!-- Les cartes seront ajoutées ici par JavaScript -->
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-header bg-success text-white">
+                    <h6 class="mb-0"><i class="bi bi-check-circle"></i> Terminé</h6>
+                    <small id="kanban-completed-count">0 tâches</small>
+                </div>
+                <div class="card-body kanban-column" id="kanban-COMPLETED" data-status="COMPLETED" style="min-height: 500px;">
+                    <!-- Les cartes seront ajoutées ici par JavaScript -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Vue Gantt -->
+<div id="viewGantt" class="view-container" style="display: none;">
+    <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0"><i class="bi bi-calendar3"></i> Diagramme de Gantt</h5>
+        </div>
+        <div class="card-body">
+            <div id="gantt-chart"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Vue Calendrier (FullCalendar) -->
+<div id="viewCalendar" class="view-container" style="display: none;">
+    <!-- Légende des couleurs -->
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body py-2">
+                    <div class="d-flex align-items-center justify-content-center flex-wrap gap-3">
+                        <span class="badge" style="background-color: #6c757d;">À faire</span>
+                        <span class="badge" style="background-color: #0dcaf0;">En cours</span>
+                        <span class="badge" style="background-color: #198754;">Terminé</span>
+                        <span class="badge" style="background-color: #dc3545;">Bloqué</span>
+                        <span class="text-muted small">💡 Glissez-déposez pour modifier les dates</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Calendrier -->
+    <div class="card">
+        <div class="card-body">
+            <div id="fullcalendar"></div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<!-- SortableJS for drag and drop -->
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+
+<script>
+function updateTaskStatus(taskId, newStatus) {
+    fetch(`/api/tasks/${taskId}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            status: newStatus
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            console.log('Task status updated:', taskId, newStatus);
+            // Le WebSocket va rafraîchir la page automatiquement
+        } else {
+            alert('Erreur lors de la mise à jour');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+function createTask() {
+    const phase = document.getElementById('taskPhase').value;
+    const title = document.getElementById('taskTitle').value;
+    const description = document.getElementById('taskDescription').value;
+    const priority = parseInt(document.getElementById('taskPriority').value);
+    const days = document.getElementById('taskDays').value;
+    const assigned = document.getElementById('taskAssigned').value;
+    const startDate = document.getElementById('taskStartDate').value;
+    const endDate = document.getElementById('taskEndDate').value;
+
+    if (!title) {
+        alert('Le titre est requis');
+        return;
+    }
+
+    fetch('/api/tasks', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            phase: phase || null,
+            title: title,
+            description: description || null,
+            priority: priority,
+            estimated_days: days ? parseInt(days) : null,
+            assigned_to: assigned || null,
+            start_date: startDate || null,
+            end_date: endDate || null,
+            status: 'TODO'
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Fermer le modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('newTaskModal'));
+            modal.hide();
+
+            // Reset form
+            document.getElementById('newTaskForm').reset();
+
+            // Le WebSocket va rafraîchir la page automatiquement
+            console.log('Task created:', data.id);
+        } else {
+            alert('Erreur lors de la création');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+function deleteTask(taskId) {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer cette tâche ?')) {
+        return;
+    }
+
+    fetch(`/api/tasks/${taskId}`, {
+        method: 'DELETE'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            console.log('Task deleted:', taskId);
+            // Le WebSocket va rafraîchir la page automatiquement
+        } else {
+            alert('Erreur lors de la suppression');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+function openEditTaskModal(id, phase, title, description, status, priority, days, assigned, startDate, endDate) {
+    document.getElementById('editTaskId').value = id;
+    document.getElementById('editTaskPhase').value = phase || '';
+    document.getElementById('editTaskTitle').value = title;
+    document.getElementById('editTaskDescription').value = description || '';
+    document.getElementById('editTaskStatus').value = status;
+    document.getElementById('editTaskPriority').value = priority;
+    document.getElementById('editTaskDays').value = days || '';
+    document.getElementById('editTaskAssigned').value = assigned || '';
+    document.getElementById('editTaskStartDate').value = startDate || '';
+    document.getElementById('editTaskEndDate').value = endDate || '';
+
+    const modal = new bootstrap.Modal(document.getElementById('editTaskModal'));
+    modal.show();
+}
+
+function updateTask() {
+    const id = document.getElementById('editTaskId').value;
+    const phase = document.getElementById('editTaskPhase').value;
+    const title = document.getElementById('editTaskTitle').value;
+    const description = document.getElementById('editTaskDescription').value;
+    const status = document.getElementById('editTaskStatus').value;
+    const priority = parseInt(document.getElementById('editTaskPriority').value);
+    const days = document.getElementById('editTaskDays').value;
+    const assigned = document.getElementById('editTaskAssigned').value;
+    const startDate = document.getElementById('editTaskStartDate').value;
+    const endDate = document.getElementById('editTaskEndDate').value;
+
+    if (!title) {
+        alert('Le titre est requis');
+        return;
+    }
+
+    fetch(`/api/tasks/${id}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            phase: phase || null,
+            title: title,
+            description: description || null,
+            status: status,
+            priority: priority,
+            estimated_days: days ? parseInt(days) : null,
+            assigned_to: assigned || null,
+            start_date: startDate || null,
+            end_date: endDate || null
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('editTaskModal'));
+            modal.hide();
+            console.log('Task updated:', id);
+            // Le WebSocket va rafraîchir la page automatiquement
+        } else {
+            alert('Erreur lors de la mise à jour');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+// ========== Expand/Collapse subtasks ==========
+function getAllDescendants(taskId) {
+    const descendants = [];
+    const directChildren = document.querySelectorAll(`tr[data-parent-id="${taskId}"]`);
+
+    directChildren.forEach(child => {
+        descendants.push(child);
+        const childId = child.dataset.taskId;
+        const grandChildren = getAllDescendants(childId);
+        descendants.push(...grandChildren);
+    });
+
+    return descendants;
+}
+
+function toggleTaskCollapse(taskId) {
+    const chevron = document.querySelector(`.collapse-icon[data-task-id="${taskId}"]`);
+    if (!chevron) return;
+
+    const isCollapsed = chevron.classList.contains('collapsed');
+    const descendants = getAllDescendants(taskId);
+
+    if (isCollapsed) {
+        // Expand
+        chevron.classList.remove('collapsed');
+        descendants.forEach(desc => desc.classList.remove('collapsed-child'));
+        saveCollapsedState(taskId, false);
+    } else {
+        // Collapse
+        chevron.classList.add('collapsed');
+        descendants.forEach(desc => desc.classList.add('collapsed-child'));
+        saveCollapsedState(taskId, true);
+    }
+}
+
+function saveCollapsedState(taskId, isCollapsed) {
+    const collapsedTasks = JSON.parse(localStorage.getItem('collapsedTasks') || '{}');
+    if (isCollapsed) {
+        collapsedTasks[taskId] = true;
+    } else {
+        delete collapsedTasks[taskId];
+    }
+    localStorage.setItem('collapsedTasks', JSON.stringify(collapsedTasks));
+}
+
+function restoreCollapsedStates() {
+    const collapsedTasks = JSON.parse(localStorage.getItem('collapsedTasks') || '{}');
+    Object.keys(collapsedTasks).forEach(taskId => {
+        const chevron = document.querySelector(`.collapse-icon[data-task-id="${taskId}"]`);
+        if (chevron && collapsedTasks[taskId]) {
+            toggleTaskCollapse(taskId);
+        }
+    });
+}
+
+// ========== Édition inline ==========
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize collapse/expand functionality
+    document.querySelectorAll('.collapse-icon').forEach(icon => {
+        icon.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const taskId = this.dataset.taskId;
+            toggleTaskCollapse(taskId);
+        });
+    });
+
+    // Restore collapsed states
+    restoreCollapsedStates();
+
+    document.querySelectorAll('.editable-cell').forEach(cell => {
+        cell.addEventListener('click', function(e) {
+            if (this.querySelector('input, select')) return; // Déjà en édition
+
+            const taskId = this.closest('tr').dataset.taskId;
+            const field = this.dataset.field;
+            const currentValue = this.dataset.value || this.textContent.trim();
+
+            // Sauvegarder le contenu original
+            const originalContent = this.innerHTML;
+
+            // Créer l'input approprié selon le champ
+            let input;
+            if (field === 'status') {
+                input = document.createElement('select');
+                input.className = 'form-select form-select-sm';
+                input.innerHTML = `
+                    <option value="TODO">À faire</option>
+                    <option value="IN_PROGRESS">En cours</option>
+                    <option value="COMPLETED">Terminé</option>
+                    <option value="BLOCKED">Bloqué</option>
+                `;
+                const statusMap = {'À FAIRE': 'TODO', 'EN COURS': 'IN_PROGRESS', 'TERMINÉ': 'COMPLETED', 'BLOQUÉ': 'BLOCKED'};
+                input.value = statusMap[currentValue.toUpperCase()] || currentValue;
+            } else if (field === 'priority') {
+                input = document.createElement('select');
+                input.className = 'form-select form-select-sm';
+                input.innerHTML = `
+                    <option value="1">Haute</option>
+                    <option value="2">Moyenne</option>
+                    <option value="3">Basse</option>
+                `;
+                input.value = this.dataset.value || '3';
+            } else if (field === 'start_date' || field === 'end_date') {
+                input = document.createElement('input');
+                input.type = 'date';
+                input.className = 'form-control form-control-sm';
+                input.value = this.dataset.value || '';
+            } else if (field === 'estimated_days') {
+                input = document.createElement('input');
+                input.type = 'number';
+                input.className = 'form-control form-control-sm';
+                input.value = this.dataset.value || '';
+                input.min = '0';
+            } else {
+                input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'form-control form-control-sm';
+                input.value = currentValue.replace(/ jour\(s\)/, '');
+            }
+
+            this.innerHTML = '';
+            this.appendChild(input);
+            input.focus();
+
+            // Fonction de sauvegarde
+            const saveEdit = () => {
+                const newValue = input.value;
+
+                // Restaurer l'affichage original temporairement
+                this.innerHTML = originalContent;
+
+                // Sauvegarder via API
+                const updateData = {};
+                updateData[field] = newValue || null;
+
+                fetch(`/api/tasks/${taskId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(updateData)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // Effet visuel de sauvegarde
+                        this.style.backgroundColor = '#d4edda';
+                        setTimeout(() => {
+                            this.style.backgroundColor = '';
+                        }, 1000);
+
+                        // Le WebSocket va rafraîchir la page automatiquement
+                        console.log('Task updated:', taskId, field, newValue);
+                    } else {
+                        alert('Erreur lors de la mise à jour');
+                        this.innerHTML = originalContent;
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Erreur de connexion');
+                    this.innerHTML = originalContent;
+                });
+            };
+
+            // Annuler avec Escape
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    this.innerHTML = originalContent;
+                } else if (e.key === 'Enter' && field !== 'description') {
+                    e.preventDefault();
+                    saveEdit();
+                }
+            });
+
+            // Sauvegarder au blur
+            input.addEventListener('blur', saveEdit);
+        });
+    });
+
+    // ========== Drag & Drop Multi-niveaux avec changement de hiérarchie ==========
+    let draggedTaskId = null;
+    let dropTargetTaskId = null;
+
+    document.querySelectorAll('.sortable-tbody').forEach(tbody => {
+        new Sortable(tbody, {
+            handle: '.drag-handle',
+            animation: 150,
+            ghostClass: 'sortable-ghost',
+            chosenClass: 'sortable-chosen',
+
+            onStart: function(evt) {
+                draggedTaskId = evt.item.dataset.taskId;
+
+                // Highlight possible drop zones (other tasks to become parent)
+                document.querySelectorAll('tr[data-task-id]').forEach(row => {
+                    const rowTaskId = row.dataset.taskId;
+                    // Ne pas permettre de déposer sur soi-même ou sur ses descendants
+                    if (rowTaskId !== draggedTaskId && !isDescendantOf(rowTaskId, draggedTaskId)) {
+                        row.classList.add('can-drop-here');
+                    }
+                });
+            },
+
+            onMove: function(evt) {
+                const draggedItem = evt.dragged;
+                const relatedItem = evt.related;
+
+                // Récupérer les IDs parent des deux éléments
+                const draggedParent = draggedItem.dataset.parentId || '';
+                const relatedParent = relatedItem.dataset.parentId || '';
+
+                // Autoriser le déplacement si même parent OU si on déplace vers une autre hiérarchie
+                return true;
+            },
+
+            onEnd: function(evt) {
+                // Remove highlighting
+                document.querySelectorAll('.can-drop-here').forEach(row => {
+                    row.classList.remove('can-drop-here');
+                });
+
+                const movedRow = evt.item;
+                const movedTaskId = parseInt(movedRow.dataset.taskId);
+                const oldParentId = movedRow.dataset.parentId || '';
+
+                // Vérifier si on a déposé la tâche sur une autre tâche (pour changer de parent)
+                const relatedRow = evt.to.querySelector(`tr[data-task-id]:nth-child(${evt.newIndex + 1})`);
+
+                // Si on a lâché la tâche, vérifier le contexte
+                // Option 1: Réorganiser au même niveau
+                const parentId = oldParentId;
+
+                // Récupérer toutes les tâches du même niveau dans l'ordre actuel
+                const sameLevelTasks = Array.from(evt.to.querySelectorAll(`tr[data-parent-id="${parentId}"]`))
+                    .map((tr, index) => ({
+                        id: parseInt(tr.dataset.taskId),
+                        display_order: index,
+                        parent_task_id: parentId ? parseInt(parentId) : null
+                    }));
+
+                // Envoyer au serveur
+                fetch('/api/tasks/reorder', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ tasks: sameLevelTasks })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        console.log('Tasks reordered:', sameLevelTasks.length, 'tasks at level', parentId || 'root');
+                    } else {
+                        alert('Erreur lors de la réorganisation');
+                        location.reload();
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Erreur de connexion');
+                    location.reload();
+                });
+            }
+        });
+
+        // Add double-click on row to change parent (alternative method)
+        tbody.addEventListener('dblclick', function(e) {
+            const row = e.target.closest('tr[data-task-id]');
+            if (!row) return;
+
+            const taskId = row.dataset.taskId;
+            const currentParentId = row.dataset.parentId || 'aucun';
+
+            const newParentId = prompt(`Changer le parent de la tâche #${taskId}\n\nParent actuel: ${currentParentId}\n\nEntrez l'ID du nouveau parent (ou laissez vide pour aucun parent):`);
+
+            if (newParentId === null) return; // Annulé
+
+            const parentValue = newParentId.trim() === '' ? null : parseInt(newParentId);
+
+            // Mettre à jour sur le serveur
+            fetch(`/api/tasks/${taskId}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ parent_task_id: parentValue })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    console.log(`Task ${taskId} parent changed to ${parentValue}`);
+                    location.reload(); // Recharger pour voir la nouvelle hiérarchie
+                } else {
+                    alert('Erreur lors du changement de parent');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Erreur de connexion');
+            });
+        });
+    });
+
+    // Helper function to check if taskA is a descendant of taskB
+    function isDescendantOf(taskA, taskB) {
+        const rowA = document.querySelector(`tr[data-task-id="${taskA}"]`);
+        if (!rowA) return false;
+
+        let currentParentId = rowA.dataset.parentId;
+        while (currentParentId) {
+            if (currentParentId === taskB) return true;
+            const parentRow = document.querySelector(`tr[data-task-id="${currentParentId}"]`);
+            if (!parentRow) break;
+            currentParentId = parentRow.dataset.parentId;
+        }
+        return false;
+    }
+});
+
+// ========== Gestion des sous-tâches ==========
+function openAddSubtaskModal(parentId, phase) {
+    // Récupérer le nom de la tâche parente
+    const parentRow = document.querySelector(`tr[data-task-id="${parentId}"]`);
+    const parentTitle = parentRow.querySelector('.editable-content').textContent.trim();
+
+    // Remplir le formulaire
+    document.getElementById('subtaskParentId').value = parentId;
+    document.getElementById('subtaskPhase').value = phase;
+    document.getElementById('subtaskParentName').value = parentTitle;
+
+    // Réinitialiser les champs
+    document.getElementById('subtaskTitle').value = '';
+    document.getElementById('subtaskDescription').value = '';
+    document.getElementById('subtaskPriority').value = '3';
+    document.getElementById('subtaskDays').value = '';
+
+    // Afficher le modal
+    const modal = new bootstrap.Modal(document.getElementById('newSubtaskModal'));
+    modal.show();
+}
+
+function createSubtask() {
+    const parentId = document.getElementById('subtaskParentId').value;
+    const phase = document.getElementById('subtaskPhase').value;
+    const title = document.getElementById('subtaskTitle').value;
+    const description = document.getElementById('subtaskDescription').value;
+    const priority = parseInt(document.getElementById('subtaskPriority').value);
+    const days = document.getElementById('subtaskDays').value;
+
+    if (!title) {
+        alert('Le titre est requis');
+        return;
+    }
+
+    fetch('/api/tasks', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            phase: phase,
+            title: title,
+            description: description || null,
+            priority: priority,
+            estimated_days: days ? parseInt(days) : null,
+            status: 'TODO',
+            parent_task_id: parseInt(parentId)
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Fermer le modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('newSubtaskModal'));
+            modal.hide();
+
+            // Reset form
+            document.getElementById('newSubtaskForm').reset();
+
+            // Le WebSocket va rafraîchir la page automatiquement
+            console.log('Subtask created:', data.id);
+        } else {
+            alert('Erreur lors de la création');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+// ========== Gestion des vues multiples ==========
+</script>
+<script src="https://cdn.jsdelivr.net/npm/frappe-gantt@0.6.1/dist/frappe-gantt.min.js"></script>
+<script>
+let currentView = localStorage.getItem('taskView') || 'list';
+let ganttInstance = null;
+let cachedTasks = []; // Cache global des tâches
+
+// Collecter toutes les tâches de la page (depuis le DOM) AU CHARGEMENT
+function collectTasksFromDOM() {
+    const tasks = [];
+    // Toujours chercher dans la vue liste qui contient toutes les données
+    const listView = document.getElementById('viewList');
+    if (!listView) return tasks;
+
+    listView.querySelectorAll('tr[data-task-id]').forEach(tr => {
+        const taskId = tr.dataset.taskId;
+        const parentId = tr.dataset.parentId || null;
+        const depth = tr.dataset.depth || 0;
+
+        // Extraire les données de la ligne
+        const titleCell = tr.querySelector('.editable-content');
+        const statusCell = tr.querySelector('[data-field="status"]');
+        const priorityCell = tr.querySelector('[data-field="priority"]');
+        const startDateCell = tr.querySelector('[data-field="start_date"]');
+        const endDateCell = tr.querySelector('[data-field="end_date"]');
+
+        if (titleCell) {
+            // Trouver la phase en remontant au card parent
+            const card = tr.closest('.card');
+            const phaseHeader = card ? card.querySelector('.card-header h5') : null;
+            const phase = phaseHeader ? phaseHeader.textContent.trim() : 'Sans phase';
+
+            const task = {
+                id: parseInt(taskId),
+                title: titleCell.textContent.trim(),
+                status: statusCell ? statusCell.textContent.trim().replace(/\s+/g, '_').toUpperCase() : 'TODO',
+                priority: priorityCell ? parseInt(priorityCell.dataset.value) : 3,
+                parent_task_id: parentId ? parseInt(parentId) : null,
+                depth: parseInt(depth),
+                start_date: startDateCell ? startDateCell.dataset.value : null,
+                end_date: endDateCell ? endDateCell.dataset.value : null,
+                phase: phase
+            };
+            tasks.push(task);
+        }
+    });
+
+    console.log('📊 Tasks collected:', tasks.length);
+    return tasks;
+}
+
+// Basculer entre les vues
+function switchView(viewName) {
+    // Mettre à jour les boutons
+    document.querySelectorAll('.btn-group button').forEach(btn => btn.classList.remove('active'));
+    document.getElementById(`btnView${viewName.charAt(0).toUpperCase() + viewName.slice(1)}`).classList.add('active');
+
+    // Masquer toutes les vues
+    document.querySelectorAll('.view-container').forEach(view => view.style.display = 'none');
+
+    // Afficher la vue sélectionnée
+    document.getElementById(`view${viewName.charAt(0).toUpperCase() + viewName.slice(1)}`).style.display = 'block';
+
+    // Sauvegarder la préférence
+    localStorage.setItem('taskView', viewName);
+    currentView = viewName;
+
+    // Charger les données selon la vue
+    if (viewName === 'kanban') {
+        loadKanbanView();
+    } else if (viewName === 'gantt') {
+        loadGanttView();
+    } else if (viewName === 'calendar') {
+        loadCalendarView();
+    }
+}
+
+// Charger la vue Kanban
+function loadKanbanView() {
+    // Utiliser le cache ou collecter si vide
+    const tasks = cachedTasks.length > 0 ? cachedTasks : collectTasksFromDOM();
+    console.log('🎯 Kanban: Loading', tasks.length, 'tasks');
+
+    // Vider les colonnes
+    ['TODO', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED'].forEach(status => {
+        const column = document.getElementById(`kanban-${status}`);
+        column.innerHTML = '';
+    });
+
+    // Ajouter les cartes
+    tasks.forEach(task => {
+        const card = document.createElement('div');
+        card.className = 'kanban-card';
+        card.dataset.taskId = task.id;
+        card.dataset.status = task.status;
+
+        const depthIndicator = task.depth > 0 ? '↳ '.repeat(task.depth) : '';
+        const priorityClass = `priority-${task.priority}`;
+        const priorityLabel = task.priority === 1 ? 'Haute' : task.priority === 2 ? 'Moyenne' : 'Basse';
+
+        card.innerHTML = `
+            <div class="kanban-card-title">${depthIndicator}${task.title}</div>
+            <div class="kanban-card-phase"><small><i class="bi bi-folder"></i> ${task.phase}</small></div>
+            <div class="kanban-card-meta">
+                <span class="kanban-card-priority ${priorityClass}">${priorityLabel}</span>
+                ${task.depth > 0 ? `<span class="kanban-card-depth">Niveau ${task.depth}</span>` : ''}
+            </div>
+        `;
+
+        card.onclick = () => {
+            // TODO: Ouvrir modal d'édition
+            console.log('Edit task:', task.id);
+        };
+
+        const column = document.getElementById(`kanban-${task.status}`);
+        if (column) {
+            column.appendChild(card);
+        }
+    });
+
+    // Mettre à jour les compteurs
+    ['TODO', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED'].forEach(status => {
+        const count = document.getElementById(`kanban-${status}`).children.length;
+        const label = status.toLowerCase().replace('_', '-');
+        document.getElementById(`kanban-${label}-count`).textContent = `${count} tâche${count > 1 ? 's' : ''}`;
+    });
+
+    // Initialiser le drag & drop Kanban
+    initKanbanDragDrop();
+}
+
+// Initialiser le drag & drop pour Kanban
+function initKanbanDragDrop() {
+    document.querySelectorAll('.kanban-column').forEach(column => {
+        new Sortable(column, {
+            group: 'kanban',
+            animation: 150,
+            ghostClass: 'sortable-ghost',
+            onEnd: function(evt) {
+                const taskId = parseInt(evt.item.dataset.taskId);
+                const newStatus = evt.to.dataset.status;
+
+                // Mettre à jour le statut sur le serveur
+                fetch(`/api/tasks/${taskId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ status: newStatus })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        console.log(`Task ${taskId} moved to ${newStatus}`);
+                        evt.item.dataset.status = newStatus;
+                        // Mettre à jour les compteurs
+                        loadKanbanView(); // Recharger pour rafraîchir les compteurs
+                    } else {
+                        alert('Erreur lors du déplacement');
+                        location.reload();
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Erreur de connexion');
+                    location.reload();
+                });
+            }
+        });
+    });
+}
+
+// Charger la vue Gantt
+function loadGanttView() {
+    // Utiliser le cache ou collecter si vide
+    const tasks = cachedTasks.length > 0 ? cachedTasks : collectTasksFromDOM();
+    console.log('📊 Gantt: Loading', tasks.length, 'tasks');
+
+    // Filtrer uniquement les tâches avec des dates
+    const ganttTasks = tasks
+        .filter(t => t.start_date && t.end_date)
+        .map(t => ({
+            id: `task-${t.id}`,
+            name: t.title,
+            start: t.start_date,
+            end: t.end_date,
+            progress: t.status === 'COMPLETED' ? 100 : t.status === 'IN_PROGRESS' ? 50 : 0,
+            dependencies: t.parent_task_id ? `task-${t.parent_task_id}` : '',
+            custom_class: `priority-${t.priority}`
+        }));
+
+    if (ganttTasks.length === 0) {
+        document.getElementById('gantt-chart').innerHTML = '<div class="alert alert-info"><i class="bi bi-info-circle"></i> Aucune tâche avec des dates de début et fin pour afficher le Gantt.</div>';
+        return;
+    }
+
+    // Créer le Gantt
+    if (ganttInstance) {
+        ganttInstance.refresh(ganttTasks);
+    } else {
+        ganttInstance = new Gantt("#gantt-chart", ganttTasks, {
+            view_mode: 'Week',
+            language: 'fr',
+            bar_height: 30,
+            bar_corner_radius: 3,
+            arrow_curve: 5,
+            padding: 18,
+            date_format: 'YYYY-MM-DD',
+            custom_popup_html: function(task) {
+                return `
+                    <div class="popup-title">${task.name}</div>
+                    <div class="popup-subtitle">Du ${task._start.toLocaleDateString('fr-FR')} au ${task._end.toLocaleDateString('fr-FR')}</div>
+                    <div class="popup-subtitle">Progression: ${task.progress}%</div>
+                `;
+            }
+        });
+    }
+}
+
+// ========== Vue Calendrier (FullCalendar) ==========
+let calendarInstance = null;
+
+function loadCalendarView() {
+    console.log('📅 Initialisation du calendrier FullCalendar');
+
+    // Si le calendrier existe déjà, le détruire pour le recréer proprement
+    if (calendarInstance) {
+        calendarInstance.destroy();
+    }
+
+    // Vérifier que FullCalendar est chargé
+    if (typeof FullCalendar === 'undefined') {
+        console.error('❌ FullCalendar n\'est pas chargé !');
+        showToast('Erreur de chargement du calendrier', 'danger');
+        return;
+    }
+
+    const calendarEl = document.getElementById('fullcalendar');
+    if (!calendarEl) {
+        console.error('❌ Element #fullcalendar introuvable !');
+        return;
+    }
+
+    // Initialiser FullCalendar
+    calendarInstance = new FullCalendar.Calendar(calendarEl, {
+        // Configuration générale
+        locale: 'fr',
+        initialView: 'dayGridMonth',
+        headerToolbar: {
+            left: 'prev,next today',
+            center: 'title',
+            right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek'
+        },
+        buttonText: {
+            today: 'Aujourd\'hui',
+            month: 'Mois',
+            week: 'Semaine',
+            day: 'Jour',
+            list: 'Liste'
+        },
+
+        // Hauteur et responsive
+        height: 'auto',
+        contentHeight: 650,
+        aspectRatio: 1.8,
+
+        // Options d'affichage
+        weekNumbers: true,
+        weekText: 'Sem.',
+        navLinks: true,
+        businessHours: true,
+        dayMaxEvents: true,
+
+        // Drag & drop
+        editable: true,
+        droppable: true,
+        eventResizableFromStart: true,
+
+        // Source des événements (API)
+        events: {
+            url: '/api/calendar/events',
+            method: 'GET',
+            extraParams: function() {
+                return {};
+            },
+            failure: function(error) {
+                console.error('❌ Erreur de chargement des événements:', error);
+                showToast('❌ Erreur de chargement du calendrier', 'danger');
+            }
+        },
+
+        // Envoyer les credentials avec toutes les requêtes
+        eventSourceSuccess: function(content, xhr) {
+            return content;
+        },
+
+        // Gestion du drag & drop
+        eventDrop: function(info) {
+            console.log('📅 Événement déplacé:', info.event.title);
+
+            // Mettre à jour via API
+            fetch('/api/calendar/update-dates', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    id: info.event.id,
+                    start: info.event.start.toISOString(),
+                    end: info.event.end ? info.event.end.toISOString() : null
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast('📅 Dates mises à jour', 'success');
+                } else {
+                    showToast('❌ Erreur: ' + data.error, 'danger');
+                    info.revert();
+                }
+            })
+            .catch(error => {
+                console.error('Erreur API:', error);
+                showToast('❌ Erreur de mise à jour', 'danger');
+                info.revert();
+            });
+        },
+
+        // Gestion du redimensionnement
+        eventResize: function(info) {
+            console.log('📅 Événement redimensionné:', info.event.title);
+
+            fetch('/api/calendar/update-dates', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    id: info.event.id,
+                    start: info.event.start.toISOString(),
+                    end: info.event.end ? info.event.end.toISOString() : null
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast('📅 Durée mise à jour', 'success');
+                } else {
+                    showToast('❌ Erreur: ' + data.error, 'danger');
+                    info.revert();
+                }
+            })
+            .catch(error => {
+                console.error('Erreur API:', error);
+                showToast('❌ Erreur de mise à jour', 'danger');
+                info.revert();
+            });
+        },
+
+        // Clic sur un événement
+        eventClick: function(info) {
+            const task = info.event.extendedProps;
+
+            // Afficher les détails dans un modal Bootstrap
+            const modalHTML = `
+                <div class="modal fade" id="taskDetailModal" tabindex="-1">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">${info.event.title}</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <p><strong>Phase:</strong> ${task.phase || 'N/A'}</p>
+                                <p><strong>Statut:</strong> <span class="badge badge-status-${task.status}">${task.status}</span></p>
+                                <p><strong>Priorité:</strong> ${task.priority === 1 ? 'Haute' : task.priority === 2 ? 'Moyenne' : 'Basse'}</p>
+                                <p><strong>Assigné à:</strong> ${task.assigned_to || 'Non assigné'}</p>
+                                <p><strong>Date début:</strong> ${info.event.start ? info.event.start.toLocaleDateString('fr-FR') : 'N/A'}</p>
+                                <p><strong>Date fin:</strong> ${info.event.end ? info.event.end.toLocaleDateString('fr-FR') : 'N/A'}</p>
+                                ${task.description ? `<p><strong>Description:</strong><br>${task.description}</p>` : ''}
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Supprimer ancien modal s'il existe
+            const existingModal = document.getElementById('taskDetailModal');
+            if (existingModal) existingModal.remove();
+
+            // Ajouter et afficher le modal
+            document.body.insertAdjacentHTML('beforeend', modalHTML);
+            const modal = new bootstrap.Modal(document.getElementById('taskDetailModal'));
+            modal.show();
+
+            // Nettoyer après fermeture
+            document.getElementById('taskDetailModal').addEventListener('hidden.bs.modal', function() {
+                this.remove();
+            });
+        },
+
+        // Erreur de chargement
+        eventSourceFailure: function(error) {
+            console.error('❌ Erreur de chargement des événements:', error);
+            showToast('❌ Erreur de chargement du calendrier', 'danger');
+        }
+    });
+
+    // Rendre le calendrier
+    calendarInstance.render();
+    console.log('✅ Calendrier FullCalendar initialisé');
+}
+
+// Initialiser la vue au chargement
+document.addEventListener('DOMContentLoaded', function() {
+    // IMPORTANT: Collecter et cacher les tâches au chargement
+    cachedTasks = collectTasksFromDOM();
+    console.log('✅ Tasks cached:', cachedTasks.length);
+
+    // Attendre que tout soit chargé, puis basculer vers la vue sauvegardée
+    setTimeout(() => {
+        if (currentView !== 'list') {
+            switchView(currentView);
+        }
+    }, 100);
+
+    // Marquer les tâches terminées pour le filtrage
+    markCompletedTasks();
+
+    // Charger la préférence d'affichage des tâches terminées
+    const hideCompleted = localStorage.getItem('hideCompleted') === 'true';
+    if (hideCompleted) {
+        toggleCompletedTasks();
+    }
+});
+
+// Marquer les tâches terminées avec une classe
+function markCompletedTasks() {
+    document.querySelectorAll('tr[data-task-id]').forEach(tr => {
+        // Chercher le badge de statut
+        const statusCell = tr.querySelector('[data-field="status"]');
+        if (statusCell) {
+            const statusText = statusCell.textContent.trim().toUpperCase();
+            // Vérifier si c'est "TERMINÉ" ou "COMPLETED"
+            if (statusText === 'TERMINÉ' || statusText === 'COMPLETED') {
+                tr.classList.add('task-completed');
+            } else {
+                tr.classList.remove('task-completed');
+            }
+        }
+    });
+    console.log('Tâches terminées marquées:', document.querySelectorAll('.task-completed').length);
+}
+
+// Basculer l'affichage des tâches terminées
+let hideCompletedState = false;
+function toggleCompletedTasks() {
+    // D'abord, marquer les tâches terminées
+    markCompletedTasks();
+
+    hideCompletedState = !hideCompletedState;
+    const btn = document.getElementById('btnToggleCompleted');
+
+    // Cibler tous les conteneurs possibles
+    const listView = document.getElementById('viewList');
+    const kanbanView = document.getElementById('viewKanban');
+    const ganttView = document.getElementById('viewGantt');
+
+    if (hideCompletedState) {
+        // Masquer les tâches terminées
+        if (listView) listView.classList.add('hide-completed');
+        if (kanbanView) kanbanView.classList.add('hide-completed');
+        if (ganttView) ganttView.classList.add('hide-completed');
+
+        btn.innerHTML = '<i class="bi bi-eye"></i> Afficher terminées';
+        btn.classList.add('active');
+        localStorage.setItem('hideCompleted', 'true');
+
+        const hiddenCount = document.querySelectorAll('.task-completed').length;
+        console.log('✅ Masqué', hiddenCount, 'tâches terminées');
+    } else {
+        // Afficher toutes les tâches
+        if (listView) listView.classList.remove('hide-completed');
+        if (kanbanView) kanbanView.classList.remove('hide-completed');
+        if (ganttView) ganttView.classList.remove('hide-completed');
+
+        btn.innerHTML = '<i class="bi bi-eye-slash"></i> Masquer terminées';
+        btn.classList.remove('active');
+        localStorage.setItem('hideCompleted', 'false');
+
+        console.log('✅ Affichage de toutes les tâches');
+    }
+
+    // Recharger le Kanban si c'est la vue active
+    if (currentView === 'kanban') {
+        loadKanbanView();
+    }
+}
+</script>
+{% endblock %}

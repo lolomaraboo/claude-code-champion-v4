@@ -1,0 +1,222 @@
+# Protocol 1: Classification Configuration (Extended)
+# Supports unlimited custom project categories with protocol integration
+#
+# Architecture:
+# - base_categories: 4 immutable system categories
+# - custom_categories: User-defined categories (in custom_categories.yaml)
+# - Each category can override protocol behaviors
+#
+# Author: ClaudeCodeChampion Team
+# Date: 2025-11-13
+# Updated: 2025-11-19 (Unlimited Categories Support)
+
+# =============================================================================
+# Base Categories (System-Defined, Immutable)
+# =============================================================================
+# These 4 categories are core to CCC and cannot be deleted or modified.
+# Custom categories are stored in custom_categories.yaml
+
+base_categories:
+  core_module:
+    name: "Core Module"
+    description: "Core CCC functionality (mem0_bridge, cache_manager, etc.)"
+    icon: "🔧"
+    location: "ClaudeCodeChampion/"
+    examples:
+      - "mem0_bridge.py"
+      - "cache_manager.py"
+      - "tag_manager.py"
+      - "project_manager.py"
+
+    # Auto-classification rules
+    auto_classification:
+      keywords:
+        name: ["manager", "bridge", "core", "api"]
+        description: ["core", "bridge", "manager", "api"]
+      patterns:
+        - regex: ".*_(manager|bridge)$"
+          confidence: 0.8
+
+    # Requirements
+    requires:
+      tests_coverage_min: 80
+      documentation: true
+      integration_tests: recommended
+
+    # Validation rules
+    validation_rules:
+      min_tests: 80
+      required_files: ["tests/", "README.md"]
+
+    # Auto-setup steps
+    auto_setup_steps:
+      - "Create tests/ directory"
+      - "Initialize with 80% coverage target"
+      - "Create README.md from template"
+
+    # Protocol overrides (optional)
+    protocol_overrides: {}
+
+  productivity_tool:
+    name: "Productivity Tool"
+    description: "Standalone tools (organisator, memory_guard, etc.)"
+    icon: "🛠️"
+    location: "ClaudeCodeChampion/{name}/"
+    examples:
+      - "organisator"
+      - "memory_guard"
+      - "notification_system"
+
+    # Auto-classification rules
+    auto_classification:
+      keywords:
+        name: ["tool", "cli", "utility", "analyzer"]
+        description: ["cli", "tool", "utility", "analyzer", "command-line"]
+      patterns:
+        - regex: ".*(-tool|-cli|-utility)$"
+          confidence: 0.7
+
+    # Requirements
+    requires:
+      cli_interface: true
+      mcp_integration: optional
+      documentation: true
+      readme: true
+
+    # Validation rules
+    validation_rules:
+      required_files: ["README.md", "cli.py"]
+
+    # Auto-setup steps
+    auto_setup_steps:
+      - "Create CLI interface skeleton"
+      - "Add argparse/click setup"
+      - "Create README.md from template"
+
+    # Protocol overrides
+    protocol_overrides: {}
+
+  integration:
+    name: "Integration"
+    description: "External service integrations (Notion MCP, Perplexity, etc.)"
+    icon: "🔌"
+    location: "ClaudeCodeChampion/{name}_integration/"
+    examples:
+      - "notion_integration"
+      - "perplexity_integration"
+      - "vps_api"
+
+    # Auto-classification rules
+    auto_classification:
+      keywords:
+        name: ["integration", "mcp", "connector", "api"]
+        description: ["integration", "mcp", "connector", "service", "api", "external"]
+      patterns:
+        - regex: ".*(_integration|_mcp|_connector)$"
+          confidence: 0.9
+
+    # Requirements
+    requires:
+      mcp_protocol: true
+      tests: true
+      documentation: true
+      error_handling: true
+
+    # Validation rules
+    validation_rules:
+      required_files: ["README.md", "tests/"]
+
+    # Auto-setup steps
+    auto_setup_steps:
+      - "Create MCP server skeleton"
+      - "Add error handling boilerplate"
+      - "Create tests/ directory"
+
+    # Protocol overrides
+    protocol_overrides:
+      verification:
+        critical_files:
+          - pattern: "*_integration/*.py"
+            reason: "Integration code - external service dependency"
+            risk_level: "HIGH"
+
+  user_project:
+    name: "User Project"
+    description: "User's work projects (internal or external)"
+    icon: "📦"
+    location: "ClaudeCodeChampion/projects/{name}/"
+    examples:
+      - "my-saas-app"
+      - "client-website"
+      - "personal-blog"
+
+    # Auto-classification rules (fallback)
+    auto_classification:
+      keywords:
+        name: []  # Empty = catches everything else
+        description: []
+      patterns: []
+
+    # Requirements
+    requires:
+      git_repo: true
+      github_repo: recommended
+      mem0_project: true
+      readme: recommended
+
+    # Validation rules
+    validation_rules: {}
+
+    # Auto-setup steps
+    auto_setup_steps:
+      - "Initialize Git repository"
+      - "Create .gitignore"
+      - "Create README.md from template"
+      - "Create mem0 project context"
+
+    # Protocol overrides
+    protocol_overrides: {}
+
+validation_rules:
+  naming_convention: "kebab-case"
+  forbidden_names:
+    - "test"
+    - "temp"
+    - "new"
+    - "project"
+    - "system"
+    - "module"
+    - "tool"
+  max_name_length: 50
+  min_name_length: 3
+
+interactive_prompts:
+  type_selection:
+    question: "What type of project?"
+    options:
+      - label: "Core Module"
+        hint: "mem0_bridge, cache_manager style"
+      - label: "Productivity Tool"
+        hint: "organisator, memory_guard style"
+      - label: "Integration"
+        hint: "Notion MCP, Perplexity style"
+      - label: "User Project"
+        hint: "Your work"
+
+  location_selection:
+    internal:
+      question: "Location inside ClaudeCodeChampion?"
+      default: true
+    external:
+      question: "External project directory?"
+      note: "Will create .ccc-project file for linking"
+
+auto_setup:
+  enabled: true
+  steps:
+    - "Create directory structure"
+    - "Initialize Git repository"
+    - "Create README.md template"
+    - "Register in PROJECT-INDEX"
+    - "Create mem0 project"
+    - "Create .ccc-project file (if external)"

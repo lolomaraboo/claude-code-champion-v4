@@ -1,0 +1,34 @@
+# ClaudeCodeChampion Configuration (v4.0)
+# Clean, simple, centralized configuration
+
+project_id: "ClaudeCodeChampion"
+version: "4.0.0"
+
+# Event System
+events:
+  enabled: true
+  persist_events: true
+  max_event_age_days: 30
+
+# Cache System
+cache:
+  enabled: true
+  max_size: 1000
+  ttl_seconds: 300
+  memory_cache_size: 100
+  search_cache_size: 50
+  tag_cache_size: 200
+
+# Database
+database:
+  connection_pool_size: 5
+  enable_wal_mode: true
+  enable_foreign_keys: true
+
+# Features
+enable_notifications: false
+enable_auto_backup: true
+auto_backup_threshold: 10
+
+# Logging
+log_level: "INFO"

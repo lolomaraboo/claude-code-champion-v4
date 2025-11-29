@@ -1,0 +1,68 @@
+# Fichiers de compilation
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Environnements virtuels
+.env
+.venv
+env/
+venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Fichiers de configuration locaux
+*.local
+
+# Fichiers de cache
+.cache/
+
+# Fichiers de logs
+*.log
+
+# macOS
+.DS_Store
+*.DS_Store
+
+# Mem0 runtime data
+.mem0/projects/*/backups/*.json
+.mem0/projects/*/sync_*.json
+.mem0/sync_metadata.json
+.mem0/projects.json
+.mem0/projects/memory_guard/
+.mem0/projects/organisator/
+.mem0/active_project
+.mem0/*.db
+.mem0/*_stats.json
+.mem0/event_router_stats.json
+
+# Mem0 backups (plaintext markdown - no need to version)
+.mem0/backups/
+.mem0/context_checkpoints/
+.backups/
+
+# Temporary scripts
+cleanup_*.py
+migrate_*.py

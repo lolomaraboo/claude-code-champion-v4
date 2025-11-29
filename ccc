@@ -1,0 +1,2699 @@
+#!/usr/bin/env python3
+"""
+CCC - ClaudeCodeChampion CLI
+
+User-friendly command-line interface for protocol operations.
+
+Usage:
+    ccc index add <name> <type> <purpose> [options]
+    ccc index search <query>
+    ccc index list [--type TYPE] [--status STATUS]
+    ccc index check <description>
+    ccc index export [--output PATH]
+    ccc index stats
+    ccc index delete <name>
+
+Author: ClaudeCodeChampion Team
+Date: 2025-11-13
+"""
+
+import sys
+import click
+from pathlib import Path
+
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent))
+
+from core.protocols.project_index import ProjectIndex, System
+from core.protocols.classify_project import ProjectClassifier
+from core.protocols.category_manager import CategoryManager
+from core.protocols.adaptive_protocols import AdaptiveProtocolEngine
+
+
+# =============================================================================
+# Helper Functions & Custom Types
+# =============================================================================
+
+class CategoryType(click.ParamType):
+    """Dynamic category type that loads from CategoryManager"""
+    name = "category"
+
+    def convert(self, value, param, ctx):
+        """Validate category ID"""
+        manager = CategoryManager()
+        if manager.category_exists(value):
+            return value
+
+        # Show available categories
+        available = manager.get_category_names()
+        self.fail(
+            f"'{value}' is not a valid category. "
+            f"Available: {', '.join(available)}",
+            param,
+            ctx
+        )
+
+    def get_metavar(self, param):
+        """Show available categories in help"""
+        try:
+            manager = CategoryManager()
+            categories = manager.get_category_names()
+            return f"[{'|'.join(categories)}]"
+        except:
+            return "[category]"
+
+
+# Singleton instance
+CATEGORY_TYPE = CategoryType()
+
+
+# =============================================================================
+# CLI Group
+# =============================================================================
+
+@click.group()
+@click.version_option(version='0.1.0', prog_name='ccc')
+def cli():
+    """ClaudeCodeChampion CLI - Protocol management toolkit"""
+    pass
+
+
+# =============================================================================
+# Index Commands
+# =============================================================================
+
+@cli.group()
+def index():
+    """PROJECT-INDEX database management"""
+    pass
+
+
+@index.command('add')
+@click.argument('name')
+@click.argument('category', type=CATEGORY_TYPE)
+@click.argument('purpose')
+@click.option('--location', '-l', help='File/directory location')
+@click.option('--dependencies', '-d', multiple=True, help='Dependencies (can specify multiple times)')
+@click.option('--loc', type=int, help='Lines of code')
+@click.option('--created', default=None, help='Creation date (YYYY-MM-DD)')
+@click.option('--status', default='active', type=click.Choice(['active', 'deprecated', 'archived']))
+def index_add(name, category, purpose, location, dependencies, loc, created, status):
+    """Add a new system to PROJECT-INDEX"""
+    index = ProjectIndex()
+
+    # Default location based on category (use template)
+    if not location:
+        manager = CategoryManager()
+        cat_def = manager.get_category(category)
+        if cat_def:
+            # Expand location template
+            location = cat_def.location_template.replace('{name}', name)
+        else:
+            # Fallback
+            location = f"ClaudeCodeChampion/projects/{name}/"
+
+    # Default created date
+    if not created:
+        from datetime import datetime
+        created = datetime.now().strftime('%Y-%m-%d')
+
+    system = System(
+        name=name,
+        type=category,  # type field in DB still uses 'type' but stores category_id
+        purpose=purpose,
+        location=location,
+        dependencies=list(dependencies) if dependencies else [],
+        loc=loc,
+        created_date=created,
+        status=status
+    )
+
+    try:
+        system_id = index.add_system(system)
+        click.echo(f"✅ Added system: {name} (ID: {system_id})")
+
+        # Show category with icon
+        manager = CategoryManager()
+        cat_def = manager.get_category(category)
+        if cat_def:
+            click.echo(f"   Category: {cat_def.icon} {cat_def.name}")
+        else:
+            click.echo(f"   Category: {category}")
+
+        click.echo(f"   Purpose: {purpose}")
+        click.echo(f"   Location: {location}")
+
+        # Auto-export to markdown
+        index.export_to_markdown()
+        click.echo(f"📄 Updated PROJECT-INDEX.md")
+
+    except Exception as e:
+        click.echo(f"❌ Error adding system: {e}", err=True)
+        sys.exit(1)
+
+
+@index.command('search')
+@click.argument('query')
+@click.option('--limit', '-n', default=10, help='Maximum results')
+def index_search(query, limit):
+    """Search for systems by keywords"""
+    index = ProjectIndex()
+
+    results = index.search(query, limit=limit)
+
+    if not results:
+        click.echo(f"No results found for: {query}")
+        return
+
+    click.echo(f"\n🔍 Search results for '{query}':\n")
+
+    for i, result in enumerate(results, 1):
+        sys = result.system
+        click.echo(f"{i}. {sys.name} ({result.similarity_score:.1f}% match)")
+        click.echo(f"   Type: {sys.type}")
+        click.echo(f"   Purpose: {sys.purpose}")
+        if sys.loc:
+            click.echo(f"   LOC: {sys.loc:,}")
+        click.echo()
+
+
+@index.command('list')
+@click.option('--type', '-t', help='Filter by type')
+@click.option('--status', '-s', help='Filter by status')
+@click.option('--format', type=click.Choice(['table', 'json', 'simple']), default='table')
+def index_list(type, status, format):
+    """List all systems in PROJECT-INDEX"""
+    index = ProjectIndex()
+
+    systems = index.list_systems(type=type, status=status)
+
+    if not systems:
+        click.echo("No systems found.")
+        return
+
+    if format == 'json':
+        import json
+        from dataclasses import asdict
+        data = [asdict(s) for s in systems]
+        click.echo(json.dumps(data, indent=2))
+
+    elif format == 'simple':
+        for sys in systems:
+            click.echo(f"{sys.name} ({sys.type})")
+
+    else:  # table
+        click.echo(f"\n📋 PROJECT-INDEX ({len(systems)} systems)\n")
+
+        # Group by type
+        by_type = {}
+        for sys in systems:
+            by_type.setdefault(sys.type, []).append(sys)
+
+        for sys_type, sys_list in sorted(by_type.items()):
+            type_emoji = {
+                'core_module': '🔧',
+                'productivity_tool': '🛠️',
+                'integration': '🔌',
+                'user_project': '👤'
+            }.get(sys_type, '📦')
+
+            click.echo(f"{type_emoji} {sys_type.upper().replace('_', ' ')} ({len(sys_list)})")
+
+            for sys in sys_list:
+                status_icon = '✅' if sys.status == 'active' else '⚠️'
+                click.echo(f"  {status_icon} {sys.name}")
+                click.echo(f"     {sys.purpose[:70]}{'...' if len(sys.purpose) > 70 else ''}")
+
+            click.echo()
+
+
+@index.command('check')
+@click.argument('description')
+@click.option('--threshold', '-t', default=70.0, help='Similarity threshold (0-100)')
+def index_check(description, threshold):
+    """Check for duplicate systems"""
+    index = ProjectIndex()
+
+    report = index.detect_duplicates(description, threshold=threshold)
+
+    click.echo(f"\n🚨 Duplicate Check: {description}\n")
+
+    if report.similar_systems:
+        click.echo(f"⚠️  Similar systems found:\n")
+
+        for result in report.similar_systems:
+            sys = result.system
+            click.echo(f"• {sys.name} ({result.similarity_score:.1f}% similar)")
+            click.echo(f"  Purpose: {sys.purpose}")
+            click.echo(f"  Type: {sys.type}")
+            click.echo(f"  Location: {sys.location}")
+            click.echo()
+
+    click.echo(f"💡 Recommendation: {report.recommendation}")
+    click.echo(f"   {report.justification}\n")
+
+
+@index.command('export')
+@click.option('--output', '-o', default='PROJECT-INDEX.md', help='Output file path')
+def index_export(output):
+    """Export database to markdown"""
+    index = ProjectIndex()
+
+    md_path = index.export_to_markdown(output)
+
+    stats = index.get_stats()
+    click.echo(f"✅ Exported {stats['total_systems']} systems to: {md_path}")
+
+
+@index.command('stats')
+def index_stats():
+    """Show database statistics"""
+    index = ProjectIndex()
+
+    stats = index.get_stats()
+
+    click.echo("\n📊 PROJECT-INDEX Statistics\n")
+    click.echo(f"Total systems: {stats['total_systems']}")
+
+    if stats['by_type']:
+        click.echo("\nBy type:")
+        for sys_type, count in sorted(stats['by_type'].items()):
+            click.echo(f"  {sys_type}: {count}")
+
+    if stats['by_status']:
+        click.echo("\nBy status:")
+        for status, count in sorted(stats['by_status'].items()):
+            click.echo(f"  {status}: {count}")
+
+    click.echo(f"\nDatabase: {stats['database_path']}")
+    click.echo(f"Size: {stats['database_size_bytes']:,} bytes")
+    click.echo()
+
+
+@index.command('delete')
+@click.argument('name')
+@click.confirmation_option(prompt='Are you sure you want to delete this system?')
+def index_delete(name):
+    """Delete a system from PROJECT-INDEX"""
+    index = ProjectIndex()
+
+    deleted = index.delete_system(name)
+
+    if deleted:
+        click.echo(f"✅ Deleted system: {name}")
+
+        # Auto-export to markdown
+        index.export_to_markdown()
+        click.echo(f"📄 Updated PROJECT-INDEX.md")
+    else:
+        click.echo(f"❌ System not found: {name}", err=True)
+        sys.exit(1)
+
+
+@index.command('update')
+@click.argument('name')
+@click.option('--purpose', help='Update purpose')
+@click.option('--status', type=click.Choice(['active', 'deprecated', 'archived']), help='Update status')
+@click.option('--loc', type=int, help='Update lines of code')
+def index_update(name, purpose, status, loc):
+    """Update a system in PROJECT-INDEX"""
+    index = ProjectIndex()
+
+    # Build updates dict
+    updates = {}
+    if purpose:
+        updates['purpose'] = purpose
+    if status:
+        updates['status'] = status
+    if loc is not None:
+        updates['loc'] = loc
+
+    if not updates:
+        click.echo("❌ No updates specified. Use --purpose, --status, or --loc", err=True)
+        sys.exit(1)
+
+    updated = index.update_system(name, **updates)
+
+    if updated:
+        click.echo(f"✅ Updated system: {name}")
+        for key, value in updates.items():
+            click.echo(f"   {key}: {value}")
+
+        # Auto-export to markdown
+        index.export_to_markdown()
+        click.echo(f"📄 Updated PROJECT-INDEX.md")
+    else:
+        click.echo(f"❌ System not found: {name}", err=True)
+        sys.exit(1)
+
+
+# =============================================================================
+# Classify Commands (Protocol 1)
+# =============================================================================
+
+@cli.command('classify')
+@click.argument('name')
+@click.option('--description', '-d', help='Project description (for auto-classification)')
+@click.option('--auto', is_flag=True, help='Auto-classify based on description')
+def classify_command(name, description, auto):
+    """Classify a project interactively (Protocol 1)"""
+    classifier = ProjectClassifier()
+
+    try:
+        if auto and description:
+            # Auto-classification based on description
+            category_id = classifier.classify_from_description(name, description)
+            category = classifier.category_manager.get_category(category_id)
+            click.echo(f"\n🤖 Auto-classified as: {category.icon} {category.name}")
+
+            # Still need to run full classification for validation
+            result = classifier.classify_interactive(
+                name,
+                answers={"category_id": category_id}
+            )
+        else:
+            # Interactive classification
+            result = classifier.classify_interactive(name)
+
+        click.echo("\n" + "="*60)
+        click.echo("Classification Complete!")
+        click.echo("="*60)
+
+        click.echo(f"\nTo proceed with setup:")
+        click.echo(f"  ccc setup-project {name}")
+
+    except ValueError as e:
+        click.echo(f"\n❌ Error: {e}", err=True)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        click.echo("\n\n❌ Classification cancelled.", err=True)
+        sys.exit(1)
+
+
+# =============================================================================
+# Setup Commands (Protocol 1 + 4 Combined)
+# =============================================================================
+
+@cli.command('setup-project')
+@click.argument('name')
+@click.option('--description', '-d', help='Project description')
+@click.option('--auto', is_flag=True, help='Auto-classify from description')
+@click.option('--skip-duplicate-check', is_flag=True, help='Skip duplicate detection (not recommended)')
+@click.option('--external', '-e', type=click.Path(), help='Create as external project at path')
+@click.option('--dry-run', is_flag=True, help='Preview actions without executing')
+def setup_project_command(name, description, auto, skip_duplicate_check, external, dry_run):
+    """Complete project setup (Protocol 1 + 4)"""
+    from core.protocols.setup_project import ProjectSetup
+
+    setup = ProjectSetup()
+
+    try:
+        result = setup.setup_project(
+            name=name,
+            description=description,
+            auto_classify=auto,
+            skip_duplicate_check=skip_duplicate_check,
+            external_path=Path(external) if external else None,
+            dry_run=dry_run
+        )
+
+        if result.success:
+            click.echo("\n✅ Setup completed successfully!")
+            sys.exit(0)
+        else:
+            click.echo("\n❌ Setup failed:")
+            for error in result.errors:
+                click.echo(f"  • {error}")
+            sys.exit(1)
+
+    except KeyboardInterrupt:
+        click.echo("\n\n❌ Setup cancelled by user.", err=True)
+        sys.exit(1)
+    except Exception as e:
+        click.echo(f"\n❌ Unexpected error: {e}", err=True)
+        sys.exit(1)
+
+
+# =============================================================================
+# Verify Commands (Protocol 3)
+# =============================================================================
+
+@cli.command('verify')
+@click.argument('file_path', type=click.Path(exists=True))
+@click.option('--no-backup', is_flag=True, help='Skip automatic backup')
+@click.option('--non-interactive', is_flag=True, help='Non-interactive mode (for CI/CD)')
+@click.option('--force', is_flag=True, help='Force modification (requires --reason)')
+@click.option('--reason', help='Justification for force override')
+def verify_command(file_path, no_backup, non_interactive, force, reason):
+    """Verify file before modification (Protocol 3)"""
+    from core.protocols.verify_modification import ModificationVerifier
+
+    verifier = ModificationVerifier()
+
+    try:
+        # Create backup unless disabled
+        create_backup = not no_backup
+
+        # Verify the file
+        result = verifier.verify_file(file_path, create_backup=create_backup)
+
+        # Handle force override
+        if force:
+            if not reason:
+                click.echo("❌ --force requires --reason argument", err=True)
+                click.echo("   Example: ccc verify file.py --force --reason 'Emergency hotfix for bug #123'", err=True)
+                sys.exit(1)
+
+            click.echo(f"\n⚠️  FORCE OVERRIDE")
+            click.echo(f"Reason: {reason}")
+            click.echo(f"\n💾 Override logged to mem0")
+
+            # Log override to mem0 (if available)
+            try:
+                from mem0_bridge import Mem0Bridge
+                mem0 = Mem0Bridge()
+                mem0.add_memory(
+                    f"Protocol 3 override: {file_path}. Reason: {reason}. Risk: {result.risk_level or 'N/A'}",
+                    tags=["type:protocol_override", "protocol:P3", f"risk:{result.risk_level}"]
+                )
+            except Exception as e:
+                click.echo(f"   (Logging failed: {e})", err=True)
+
+            click.echo(f"\n✅ Verification bypassed (forced)")
+            sys.exit(0)
+
+        # Show verification report
+        interactive = not non_interactive
+        approved = verifier.show_verification_report(result, interactive=interactive)
+
+        if approved:
+            click.echo("\n✅ Verification complete - proceed with modification")
+            sys.exit(0)
+        else:
+            click.echo("\n❌ Verification failed - modification not recommended")
+            sys.exit(1)
+
+    except KeyboardInterrupt:
+        click.echo("\n\n❌ Verification cancelled.", err=True)
+        sys.exit(1)
+    except Exception as e:
+        click.echo(f"\n❌ Verification error: {e}", err=True)
+        sys.exit(1)
+
+
+# =============================================================================
+# Documentation Commands (Protocol 5)
+# =============================================================================
+
+@cli.group()
+def doc():
+    """Documentation management (Protocol 5)"""
+    pass
+
+
+@doc.command('analyze')
+def doc_analyze():
+    """Analyze current session"""
+    from core.protocols.doc_manager import DocumentationManager
+
+    manager = DocumentationManager()
+
+    try:
+        summary = manager.analyze_session()
+
+        click.echo("\n📊 SESSION ANALYSIS")
+        click.echo("=" * 60)
+        click.echo(f"Files changed: {len(summary.files_changed)}")
+        click.echo(f"Commits: {len(summary.commits)}")
+        click.echo(f"Total lines: {summary.get_total_lines_changed()}")
+        click.echo(f"Duration: {manager._format_duration(summary.duration)}")
+        click.echo(f"Strategic changes: {len(summary.strategic_changes)}")
+        click.echo(f"Unstaged: {'Yes' if summary.has_unstaged_changes else 'No'}")
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@doc.command('changelog')
+def doc_changelog():
+    """Update CHANGELOG.md"""
+    from core.protocols.doc_manager import DocumentationManager
+
+    manager = DocumentationManager()
+
+    try:
+        summary = manager.analyze_session()
+        entry = manager.generate_changelog_entry(summary)
+        changelog_path = manager.write_changelog_entry(entry)
+
+        click.echo(f"\n✅ CHANGELOG.md updated: {changelog_path}")
+        click.echo(f"\nSections: {len(entry.sections)}")
+        for section, items in entry.sections.items():
+            click.echo(f"  {section}: {len(items)} items")
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@doc.command('summary')
+@click.option('--topic', '-t', default='general', help='Topic description')
+def doc_summary(topic):
+    """Create session summary"""
+    from core.protocols.doc_manager import DocumentationManager
+
+    manager = DocumentationManager()
+
+    try:
+        summary = manager.analyze_session()
+
+        if manager.should_create_session_summary(summary):
+            summary_path = manager.create_session_summary(summary, topic=topic)
+            click.echo(f"\n✅ Session summary created: {summary_path}")
+        else:
+            click.echo("\n⏭️  Session summary not needed (triggers not met)")
+            click.echo(f"   Files: {len(summary.files_changed)}, Commits: {len(summary.commits)}")
+
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@doc.command('commit')
+def doc_commit():
+    """Suggest commit message"""
+    from core.protocols.doc_manager import DocumentationManager
+
+    manager = DocumentationManager()
+
+    try:
+        summary = manager.analyze_session()
+        message = manager.suggest_commit_message(summary)
+
+        click.echo("\n💬 SUGGESTED COMMIT MESSAGE")
+        click.echo("=" * 60)
+        click.echo(message)
+        click.echo("=" * 60)
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@doc.command('update')
+@click.option('--topic', '-t', default='session', help='Topic for summary')
+@click.option('--non-interactive', is_flag=True, help='Non-interactive mode')
+def doc_update(topic, non_interactive):
+    """Complete documentation update (all actions)"""
+    from core.protocols.doc_manager import DocumentationManager
+
+    manager = DocumentationManager()
+
+    try:
+        click.echo("\n📊 SESSION MANAGER: Analyzing Session")
+        click.echo("=" * 60)
+
+        summary = manager.analyze_session()
+
+        # Show summary
+        click.echo(f"\nDuration: {manager._format_duration(summary.duration)}")
+        click.echo(f"Files modified: {len(summary.files_changed)} ({summary.get_total_lines_changed()} lines)")
+        click.echo(f"Commits: {len(summary.commits)}")
+        click.echo(f"Strategic changes: {len(summary.strategic_changes)}")
+
+        if not non_interactive:
+            click.echo("\nWhat would you like to do?")
+            click.echo("1. 📝 Update CHANGELOG.md")
+            click.echo("2. 📄 Create session summary")
+            click.echo("3. 💬 Suggest commit message")
+            click.echo("4. ✅ All of the above")
+            click.echo("5. ❌ Skip")
+
+            choice = click.prompt("\nChoice", type=click.IntRange(1, 5), default=4)
+        else:
+            choice = 4  # All by default in non-interactive
+
+        actions_taken = []
+
+        # Execute actions
+        if choice in [1, 4]:
+            entry = manager.generate_changelog_entry(summary)
+            manager.write_changelog_entry(entry)
+            actions_taken.append("✅ CHANGELOG.md updated")
+
+        if choice in [2, 4]:
+            if manager.should_create_session_summary(summary):
+                summary_path = manager.create_session_summary(summary, topic=topic)
+                actions_taken.append(f"✅ Session summary: {summary_path.name}")
+            else:
+                actions_taken.append("⏭️  Session summary (not needed)")
+
+        if choice in [3, 4]:
+            message = manager.suggest_commit_message(summary)
+            actions_taken.append("💬 Commit message ready (see below)")
+            if choice == 3:
+                click.echo(f"\n{message}")
+
+        if choice == 5:
+            click.echo("\n⏭️  Skipped documentation")
+            sys.exit(0)
+
+        # Summary
+        click.echo("\n" + "=" * 60)
+        click.echo("DOCUMENTATION COMPLETE")
+        click.echo("=" * 60)
+        for action in actions_taken:
+            click.echo(action)
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+# =============================================================================
+# Protocol Commands (Protocol 6 - Adaptive Protocols)
+# =============================================================================
+
+@cli.group()
+def protocols():
+    """Adaptive protocols management (Protocol 6)"""
+    pass
+
+
+@protocols.command('analyze')
+@click.option('--multi-window/--single-window', default=True, help='Use multi-window analysis')
+@click.option('--verbose', '-v', is_flag=True, help='Show detailed analysis')
+def protocols_analyze(multi_window, verbose):
+    """Analyze workflow patterns and detect protocol suggestions"""
+    try:
+        click.echo("🔍 Analyzing workflow patterns...")
+        click.echo()
+
+        engine = AdaptiveProtocolEngine()
+        report = engine.analyze_workflow(multi_window=multi_window)
+
+        # Display windows analyzed
+        click.echo(f"📊 Analysis Date: {report.analysis_date}")
+        click.echo(f"📅 Windows Analyzed:")
+        for window, sessions in report.windows_analyzed.items():
+            click.echo(f"   • {window}: {sessions} sessions")
+        click.echo()
+
+        # Display summary
+        click.echo("📋 SUMMARY")
+        click.echo("=" * 60)
+        click.echo(report.summary)
+        click.echo()
+
+        # Display patterns
+        if report.patterns_detected:
+            click.echo(f"📊 PATTERNS DETECTED ({len(report.patterns_detected)}):")
+            click.echo("=" * 60)
+            for pattern in report.patterns_detected:
+                emoji = "🔴" if pattern.impact == "high" else "🟡" if pattern.impact == "medium" else "🟢"
+                click.echo(f"\n{emoji} {pattern.type.upper().replace('_', ' ')}")
+                click.echo(f"   Confidence: {pattern.confidence:.1f}%")
+                click.echo(f"   Impact: {pattern.impact}")
+                click.echo(f"   Window: {pattern.window}")
+                click.echo(f"   Description: {pattern.description}")
+
+                if verbose:
+                    click.echo(f"   Evidence: {pattern.occurrences} occurrences")
+            click.echo()
+
+        # Display novel patterns
+        if report.novel_patterns:
+            click.echo(f"🆕 NOVEL PATTERNS ({len(report.novel_patterns)}):")
+            click.echo("=" * 60)
+            for novel in report.novel_patterns:
+                click.echo(f"\n✨ {novel.name}")
+                click.echo(f"   Category: {novel.category}")
+                click.echo(f"   Confidence: {novel.confidence:.1f}%")
+                click.echo(f"   Suggested Protocol: #{novel.suggested_protocol_number}")
+                click.echo(f"   Occurrences: {novel.occurrences} sessions")
+                click.echo(f"   Description: {novel.description}")
+
+                if verbose:
+                    click.echo(f"   Triggers: {', '.join(novel.triggers)}")
+                    click.echo(f"   Actions: {', '.join(novel.actions)}")
+            click.echo()
+
+        # Display suggestions
+        if report.suggestions:
+            click.echo(f"💡 SUGGESTIONS ({len(report.suggestions)}):")
+            click.echo("=" * 60)
+            for suggestion in report.suggestions:
+                priority_emoji = {
+                    'immediate': '🔴',
+                    'review_recommended': '🟡',
+                    'monitor': '🟢'
+                }
+                emoji = priority_emoji.get(suggestion.priority, '⚪')
+
+                click.echo(f"\n{emoji} [{suggestion.priority.upper()}] {suggestion.title}")
+                click.echo(f"   Confidence: {suggestion.confidence:.1f}%")
+                click.echo(f"   Type: {suggestion.type}")
+                click.echo(f"   Impact: {suggestion.impact}")
+                click.echo(f"   Cost: {suggestion.cost}")
+                click.echo(f"   ID: {suggestion.id}")
+
+                if verbose:
+                    click.echo(f"   Rationale: {suggestion.rationale}")
+            click.echo()
+
+        # Next steps
+        click.echo("📌 NEXT STEPS:")
+        click.echo("=" * 60)
+        if report.suggestions:
+            high_priority = [s for s in report.suggestions if s.priority == 'immediate']
+            if high_priority:
+                click.echo(f"⚠️  {len(high_priority)} HIGH PRIORITY suggestions need attention:")
+                for suggestion in high_priority[:3]:  # Show top 3
+                    click.echo(f"   • ccc protocols show {suggestion.id}")
+            click.echo(f"\n💡 View all suggestions: ccc protocols suggest")
+            click.echo(f"📝 Show specific suggestion: ccc protocols show <ID>")
+            click.echo(f"✅ Apply suggestion: ccc protocols apply <ID>")
+        else:
+            click.echo("✅ No suggestions at this time. Keep up the good work!")
+
+        click.echo(f"\n📅 Next analysis: {report.next_analysis_date[:10]}")
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error during analysis: {e}", err=True)
+        import traceback
+        if verbose:
+            traceback.print_exc()
+        sys.exit(1)
+
+
+@protocols.command('suggest')
+@click.option('--applied', is_flag=True, help='Show only applied suggestions')
+@click.option('--pending', is_flag=True, help='Show only pending suggestions')
+@click.option('--priority', type=click.Choice(['immediate', 'review_recommended', 'monitor']), help='Filter by priority')
+def protocols_suggest(applied, pending, priority):
+    """List all protocol suggestions"""
+    try:
+        engine = AdaptiveProtocolEngine()
+
+        # Determine filter
+        if applied:
+            suggestions = engine.get_suggestions(applied=True)
+        elif pending:
+            suggestions = engine.get_suggestions(applied=False)
+        else:
+            suggestions = engine.get_suggestions()
+
+        if not suggestions:
+            click.echo("📭 No suggestions found.")
+            click.echo("\nRun 'ccc protocols analyze' to generate suggestions.")
+            return
+
+        click.echo(f"💡 PROTOCOL SUGGESTIONS ({len(suggestions)}):")
+        click.echo("=" * 80)
+
+        for suggestion in suggestions:
+            status_icon = "✅" if suggestion.applied else "⏳"
+            priority_emoji = {
+                'immediate': '🔴',
+                'review_recommended': '🟡',
+                'monitor': '🟢'
+            }
+            emoji = priority_emoji.get(suggestion.priority, '⚪')
+
+            click.echo(f"\n{status_icon} {emoji} {suggestion.title}")
+            click.echo(f"   ID: {suggestion.id}")
+            click.echo(f"   Type: {suggestion.type} | Protocol: P{suggestion.protocol_number}")
+            click.echo(f"   Priority: {suggestion.priority} | Confidence: {suggestion.confidence:.1f}%")
+            click.echo(f"   Impact: {suggestion.impact}")
+            click.echo(f"   Cost: {suggestion.cost}")
+
+            if suggestion.applied:
+                click.echo(f"   Applied: {suggestion.applied_at[:10]}")
+
+        click.echo("\n" + "=" * 80)
+        click.echo(f"📝 Show details: ccc protocols show <ID>")
+        click.echo(f"✅ Apply: ccc protocols apply <ID>")
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@protocols.command('show')
+@click.argument('suggestion_id')
+def protocols_show(suggestion_id):
+    """Show detailed information about a specific suggestion"""
+    try:
+        engine = AdaptiveProtocolEngine()
+        suggestions = engine.get_suggestions()
+
+        # Find suggestion
+        suggestion = None
+        for s in suggestions:
+            if s.id == suggestion_id or suggestion_id in s.id:
+                suggestion = s
+                break
+
+        if not suggestion:
+            click.echo(f"❌ Suggestion not found: {suggestion_id}")
+            click.echo("\nUse 'ccc protocols suggest' to see all available suggestions.")
+            sys.exit(1)
+
+        # Display detailed info
+        click.echo("\n" + "=" * 80)
+        click.echo(f"PROTOCOL SUGGESTION: {suggestion.title}")
+        click.echo("=" * 80)
+
+        status = "✅ APPLIED" if suggestion.applied else "⏳ PENDING"
+        click.echo(f"\nStatus: {status}")
+        if suggestion.applied:
+            click.echo(f"Applied: {suggestion.applied_at}")
+
+        click.echo(f"\nID: {suggestion.id}")
+        click.echo(f"Type: {suggestion.type}")
+        click.echo(f"Protocol: P{suggestion.protocol_number}")
+        click.echo(f"Priority: {suggestion.priority}")
+        click.echo(f"Confidence: {suggestion.confidence:.1f}%")
+        click.echo(f"Created: {suggestion.created_at[:10]}")
+
+        click.echo(f"\n📝 DESCRIPTION:")
+        click.echo(f"{suggestion.description}")
+
+        click.echo(f"\n🎯 RATIONALE:")
+        click.echo(f"{suggestion.rationale}")
+
+        click.echo(f"\n📊 IMPACT:")
+        click.echo(f"{suggestion.impact}")
+
+        click.echo(f"\n💰 COST:")
+        click.echo(f"{suggestion.cost}")
+
+        if suggestion.yaml_config:
+            click.echo(f"\n⚙️  YAML CONFIGURATION:")
+            click.echo("─" * 80)
+            click.echo(suggestion.yaml_config)
+            click.echo("─" * 80)
+
+        if not suggestion.applied:
+            click.echo(f"\n✅ Apply this suggestion: ccc protocols apply {suggestion.id}")
+
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@protocols.command('apply')
+@click.argument('suggestion_id')
+@click.option('--yes', '-y', is_flag=True, help='Skip confirmation')
+def protocols_apply(suggestion_id, yes):
+    """Apply a protocol suggestion"""
+    try:
+        engine = AdaptiveProtocolEngine()
+        suggestions = engine.get_suggestions(applied=False)
+
+        # Find suggestion
+        suggestion = None
+        for s in suggestions:
+            if s.id == suggestion_id or suggestion_id in s.id:
+                suggestion = s
+                break
+
+        if not suggestion:
+            click.echo(f"❌ Suggestion not found or already applied: {suggestion_id}")
+            sys.exit(1)
+
+        # Show summary
+        click.echo("\n" + "=" * 80)
+        click.echo(f"APPLY SUGGESTION: {suggestion.title}")
+        click.echo("=" * 80)
+        click.echo(f"\nType: {suggestion.type}")
+        click.echo(f"Impact: {suggestion.impact}")
+        click.echo(f"Cost: {suggestion.cost}")
+
+        if suggestion.yaml_config:
+            click.echo(f"\nThis will create/modify configuration:")
+            click.echo("─" * 80)
+            click.echo(suggestion.yaml_config[:500])  # Show preview
+            if len(suggestion.yaml_config) > 500:
+                click.echo("... (truncated)")
+            click.echo("─" * 80)
+
+        # Confirm
+        if not yes:
+            click.echo()
+            if not click.confirm("Apply this suggestion?"):
+                click.echo("❌ Cancelled")
+                return
+
+        # Apply suggestion
+        applied_files = []
+
+        if suggestion.yaml_config:
+            try:
+                import yaml
+
+                # Parse YAML config
+                config = yaml.safe_load(suggestion.yaml_config)
+
+                # Determine target file based on suggestion type
+                if suggestion.type == "new_protocol":
+                    # New protocol - create new file
+                    protocol_num = suggestion.protocol_number or 7
+                    target_file = Path(f".protocols/global/protocol_{protocol_num}.yaml")
+                elif suggestion.type in ["extend_protocol", "modify_protocol"]:
+                    # Modify existing protocol
+                    protocol_num = suggestion.protocol_number or 1
+                    # Map protocol number to config file
+                    protocol_files = {
+                        1: "classification.yaml",
+                        3: "verification.yaml",
+                        4: "anti_duplication.yaml",  # Doesn't exist yet, would create
+                        5: "documentation.yaml",
+                        6: "adaptive.yaml"
+                    }
+                    filename = protocol_files.get(protocol_num, f"protocol_{protocol_num}.yaml")
+                    target_file = Path(f".protocols/global/{filename}")
+                else:
+                    # Unknown type - save to suggestions folder
+                    target_file = Path(f".protocols/suggestions/{suggestion.id}.yaml")
+
+                # Ensure directory exists
+                target_file.parent.mkdir(parents=True, exist_ok=True)
+
+                # Write configuration
+                if target_file.exists() and suggestion.type in ["extend_protocol", "modify_protocol"]:
+                    # Merge with existing config
+                    with open(target_file, 'r') as f:
+                        existing_config = yaml.safe_load(f) or {}
+
+                    # Merge strategies
+                    for key, value in config.items():
+                        if key in existing_config and isinstance(value, dict):
+                            # Deep merge for dict values
+                            existing_config[key].update(value)
+                        else:
+                            # Replace for other types
+                            existing_config[key] = value
+
+                    # Write merged config
+                    with open(target_file, 'w') as f:
+                        yaml.dump(existing_config, f, default_flow_style=False, sort_keys=False)
+
+                    click.echo(f"✅ Merged configuration into: {target_file}")
+                else:
+                    # Create new file
+                    with open(target_file, 'w') as f:
+                        yaml.dump(config, f, default_flow_style=False, sort_keys=False)
+
+                    click.echo(f"✅ Created new configuration: {target_file}")
+
+                applied_files.append(str(target_file))
+
+            except yaml.YAMLError as e:
+                click.echo(f"❌ Error parsing YAML: {e}", err=True)
+                click.echo(f"💾 Saving to suggestions folder instead...", err=True)
+
+                # Fallback: save to suggestions
+                yaml_path = Path(f".protocols/suggestions/{suggestion.id}.yaml")
+                yaml_path.parent.mkdir(parents=True, exist_ok=True)
+                yaml_path.write_text(suggestion.yaml_config)
+                click.echo(f"📄 Config saved to: {yaml_path}")
+                applied_files.append(str(yaml_path))
+
+            except Exception as e:
+                click.echo(f"❌ Error applying configuration: {e}", err=True)
+                sys.exit(1)
+
+        # Mark as applied in database
+        engine.mark_suggestion_applied(suggestion_id)
+
+        click.echo(f"\n✅ Suggestion applied: {suggestion.id}")
+
+        if applied_files:
+            click.echo(f"\n📁 Files modified:")
+            for file in applied_files:
+                click.echo(f"   • {file}")
+            click.echo(f"\n📖 Review the configuration and adjust if needed.")
+
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@protocols.command('history')
+@click.option('--limit', '-n', default=10, help='Number of entries to show')
+def protocols_history(limit):
+    """Show protocol analysis history"""
+    try:
+        engine = AdaptiveProtocolEngine()
+
+        import sqlite3
+        conn = sqlite3.connect(engine.db_path)
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT analysis_date, patterns_count, suggestions_count, summary
+            FROM analysis_history
+            ORDER BY analysis_date DESC
+            LIMIT ?
+        """, (limit,))
+
+        rows = cursor.fetchall()
+        conn.close()
+
+        if not rows:
+            click.echo("📭 No analysis history found.")
+            click.echo("\nRun 'ccc protocols analyze' to create your first analysis.")
+            return
+
+        click.echo(f"📜 ANALYSIS HISTORY (last {len(rows)} entries):")
+        click.echo("=" * 80)
+
+        for row in rows:
+            date, patterns, suggestions, summary = row
+            click.echo(f"\n📅 {date[:10]}")
+            click.echo(f"   Patterns: {patterns} | Suggestions: {suggestions}")
+            click.echo(f"   {summary}")
+
+        click.echo("\n" + "=" * 80)
+        click.echo(f"📊 View full analysis: ccc protocols analyze")
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+# =============================================================================
+# Ideas Commands (Idea-Capture Integration)
+# =============================================================================
+
+@cli.group()
+def ideas():
+    """Rapid idea capture and management"""
+    pass
+
+
+@ideas.command('add')
+@click.argument('title')
+@click.option('-d', '--description', default='', help='Idea description')
+@click.option('-s', '--status', default='inbox', help='Status (inbox, backlog, todo, in-progress, done)')
+@click.option('-p', '--priority', default='medium', help='Priority (high, medium, low)')
+@click.option('-t', '--type', help='Idea type (feature, bug, improvement, research, question)')
+@click.option('--tags', help='Comma-separated tags')
+@click.option('--context', default='', help='Context/reason for this idea')
+@click.option('--project', help='Link to PROJECT-INDEX system')
+def ideas_add(title, description, status, priority, type, tags, context, project):
+    """Add a new idea"""
+    import subprocess
+    cmd = [
+        'python3', 'projects/idea-capture/cli.py', 'add', title,
+        '-d', description, '-s', status, '-p', priority
+    ]
+    if type:
+        cmd.extend(['-t', type])
+    if tags:
+        cmd.extend(['--tags', tags])
+    if context:
+        cmd.extend(['--context', context])
+    if project:
+        cmd.extend(['--project', project])
+
+    subprocess.run(cmd)
+
+
+@ideas.command('list')
+@click.option('-s', '--status', help='Filter by status')
+@click.option('-p', '--priority', help='Filter by priority')
+@click.option('--project', help='Filter by project')
+@click.option('--tags', help='Filter by tags (comma-separated)')
+@click.option('-l', '--limit', default=50, help='Maximum results')
+def ideas_list(status, priority, project, tags, limit):
+    """List ideas with optional filters"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'list', '-l', str(limit)]
+    if status:
+        cmd.extend(['-s', status])
+    if priority:
+        cmd.extend(['-p', priority])
+    if project:
+        cmd.extend(['--project', project])
+    if tags:
+        cmd.extend(['--tags', tags])
+
+    subprocess.run(cmd)
+
+
+@ideas.command('show')
+@click.argument('idea_id', type=int)
+def ideas_show(idea_id):
+    """Show detailed information about an idea"""
+    import subprocess
+    subprocess.run(['python3', 'projects/idea-capture/cli.py', 'show', str(idea_id)])
+
+
+@ideas.command('update')
+@click.argument('idea_id', type=int)
+@click.option('-t', '--title', help='New title')
+@click.option('-d', '--description', help='New description')
+@click.option('-s', '--status', help='New status')
+@click.option('-p', '--priority', help='New priority')
+@click.option('--type', help='New type')
+@click.option('--tags', help='New tags (comma-separated)')
+@click.option('--project', help='Link to project')
+def ideas_update(idea_id, title, description, status, priority, type, tags, project):
+    """Update an idea"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'update', str(idea_id)]
+    if title:
+        cmd.extend(['-t', title])
+    if description:
+        cmd.extend(['-d', description])
+    if status:
+        cmd.extend(['-s', status])
+    if priority:
+        cmd.extend(['-p', priority])
+    if type:
+        cmd.extend(['--type', type])
+    if tags:
+        cmd.extend(['--tags', tags])
+    if project:
+        cmd.extend(['--project', project])
+
+    subprocess.run(cmd)
+
+
+@ideas.command('delete')
+@click.argument('idea_id', type=int)
+@click.option('--hard', is_flag=True, help='Permanently delete (default: archive)')
+@click.confirmation_option(prompt='Are you sure you want to delete this idea?')
+def ideas_delete(idea_id, hard):
+    """Delete an idea (archives by default)"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'delete', str(idea_id), '--yes']
+    if hard:
+        cmd.append('--hard')
+
+    subprocess.run(cmd)
+
+
+@ideas.command('search')
+@click.argument('query')
+@click.option('-l', '--limit', default=20, help='Maximum results')
+def ideas_search(query, limit):
+    """Search ideas using full-text search"""
+    import subprocess
+    subprocess.run(['python3', 'projects/idea-capture/cli.py', 'search', query, '-l', str(limit)])
+
+
+@ideas.command('comment')
+@click.argument('idea_id', type=int)
+@click.argument('content')
+def ideas_comment(idea_id, content):
+    """Add a comment to an idea"""
+    import subprocess
+    subprocess.run(['python3', 'projects/idea-capture/cli.py', 'comment', str(idea_id), content])
+
+
+@ideas.command('vote')
+@click.argument('idea_id', type=int)
+@click.option('--down', is_flag=True, help='Downvote (default: upvote)')
+def ideas_vote(idea_id, down):
+    """Vote on an idea"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'vote', str(idea_id)]
+    if down:
+        cmd.append('--down')
+
+    subprocess.run(cmd)
+
+
+@ideas.command('stats')
+def ideas_stats():
+    """Show statistics about ideas"""
+    import subprocess
+    subprocess.run(['python3', 'projects/idea-capture/cli.py', 'stats'])
+
+
+@ideas.command('promote')
+@click.argument('idea_id', type=int)
+def ideas_promote(idea_id):
+    """Promote a high-value idea to PROJECT-INDEX as a full project"""
+    import subprocess
+    subprocess.run(['python3', 'projects/idea-capture/cli.py', 'promote', str(idea_id)])
+
+
+@ideas.command('analyze')
+@click.option('--days', default=30, help='Number of days to analyze')
+def ideas_analyze(days):
+    """Analyze idea patterns and generate insights (P6)"""
+    import subprocess
+    subprocess.run(['python3', 'projects/idea-capture/cli.py', 'analyze', '--days', str(days)])
+
+
+@ideas.command('trends')
+@click.option('--days', default=7, help='Number of days to analyze')
+def ideas_trends(days):
+    """Show trending topics and themes (P6)"""
+    import subprocess
+    subprocess.run(['python3', 'projects/idea-capture/cli.py', 'trends', '--days', str(days)])
+
+
+@ideas.command('adjust-threshold')
+@click.option('--dry-run', is_flag=True, help='Calculate optimal threshold without applying it')
+def ideas_adjust_threshold(dry_run):
+    """P6 Adaptive Threshold - Auto-adjust duplicate detection threshold"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'adjust-threshold']
+    if dry_run:
+        cmd.append('--dry-run')
+    subprocess.run(cmd)
+
+
+@ideas.command('export')
+@click.option('-o', '--output', default='IDEAS.md', help='Output file path')
+@click.option('--status', help='Filter by status')
+@click.option('--priority', help='Filter by priority')
+@click.option('--archived', is_flag=True, help='Include archived ideas')
+def ideas_export(output, status, priority, archived):
+    """Export ideas to markdown (Kanban board format)"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'export', '-o', output]
+    if status:
+        cmd.extend(['--status', status])
+    if priority:
+        cmd.extend(['--priority', priority])
+    if archived:
+        cmd.append('--archived')
+
+    subprocess.run(cmd)
+
+
+@ideas.command('export-backup')
+@click.option('-o', '--output-dir', help='Output directory (default: .mem0/backups/)')
+def ideas_export_backup(output_dir):
+    """Create a timestamped markdown backup of all ideas"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'export-backup']
+    if output_dir:
+        cmd.extend(['-o', output_dir])
+
+    subprocess.run(cmd)
+
+
+@ideas.command('restore')
+@click.option('--from', 'backup_file', required=True, help='Backup file to restore from')
+@click.option('--clear', is_flag=True, help='Clear existing ideas before restoring')
+@click.option('--yes', '-y', is_flag=True, help='Skip confirmation prompt')
+def ideas_restore(backup_file, clear, yes):
+    """Restore ideas database from markdown backup"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'restore', '--from', backup_file]
+    if clear:
+        cmd.append('--clear')
+    if yes:
+        cmd.append('--yes')
+
+    subprocess.run(cmd)
+
+
+@ideas.command('board')
+@click.option('--priority', type=click.Choice(['high', 'medium', 'low']), help='Filter by priority')
+@click.option('--archived', is_flag=True, help='Include archived ideas')
+def ideas_board(priority, archived):
+    """Show interactive Kanban board (TUI)"""
+    import subprocess
+    cmd = ['python3', 'projects/idea-capture/cli.py', 'board']
+    if priority:
+        cmd.extend(['--priority', priority])
+    if archived:
+        cmd.append('--archived')
+
+    subprocess.run(cmd)
+
+
+@ideas.command('detail')
+@click.argument('idea_id', type=int)
+def ideas_detail(idea_id):
+    """Show detailed view of an idea (TUI)"""
+    import subprocess
+    subprocess.run(['python3', 'projects/idea-capture/cli.py', 'detail', str(idea_id)])
+
+
+# =============================================================================
+# Context Commands
+# =============================================================================
+
+@cli.group()
+def context():
+    """Context checkpoint management"""
+    pass
+
+
+@context.command('checkpoint')
+@click.argument('message', required=False)
+@click.option('--category', type=click.Choice(['architecture', 'bug', 'planning', 'review', 'feature']), help='Override category detection')
+@click.option('--importance', type=click.Choice(['critical', 'high', 'medium', 'low']), help='Override importance detection')
+def context_checkpoint(message, category, importance):
+    """Create a context checkpoint manually"""
+    from core.context_manager import get_context_manager
+    import subprocess
+
+    # If message provided, use it directly
+    if message:
+        conversation = message
+    else:
+        # Collect context from git and ideas
+        conversation = ""
+
+        # Recent commits
+        try:
+            result = subprocess.run(['git', 'log', '--since=8 hours ago', '--pretty=format:%h %s'],
+                                  capture_output=True, text=True, check=False)
+            if result.returncode == 0 and result.stdout:
+                conversation += f"RECENT COMMITS:\n{result.stdout}\n\n"
+        except:
+            pass
+
+        # Files changed
+        try:
+            result = subprocess.run(['git', 'status', '--porcelain'],
+                                  capture_output=True, text=True, check=False)
+            if result.returncode == 0 and result.stdout:
+                conversation += f"FILES CHANGED:\n{result.stdout}\n\n"
+        except:
+            pass
+
+    if not conversation or len(conversation) < 50:
+        click.echo("❌ Not enough context to checkpoint. Provide a message:")
+        click.echo("   ./ccc context checkpoint \"Your important notes here\"")
+        return
+
+    try:
+        manager = get_context_manager()
+        checkpoint_id = manager.create_checkpoint(
+            conversation,
+            category=category,
+            importance=importance
+        )
+
+        # Show details
+        checkpoint = manager.restore(checkpoint_id)
+        click.echo(f"✅ Checkpoint created: {checkpoint_id}")
+        click.echo(f"   Category: {checkpoint['category']}")
+        click.echo(f"   Importance: {checkpoint['importance']}")
+        click.echo(f"   Summary: {checkpoint['summary'][:100]}...")
+        tags = checkpoint.get('tags') or []
+        if tags:
+            click.echo(f"   Tags: {', '.join(tags[:5])}")
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}")
+        sys.exit(1)
+
+
+@context.command('list')
+@click.option('--category', help='Filter by category')
+@click.option('--importance', help='Filter by importance')
+@click.option('--limit', default=20, help='Maximum results')
+def context_list(category, importance, limit):
+    """List context checkpoints"""
+    from core.context_manager import get_context_manager
+
+    try:
+        manager = get_context_manager()
+        checkpoints = manager.list_checkpoints(
+            category=category,
+            importance=importance,
+            limit=limit
+        )
+
+        if not checkpoints:
+            click.echo("📭 No checkpoints found")
+            return
+
+        click.echo(f"\n📚 Found {len(checkpoints)} checkpoint(s):\n")
+
+        for cp in checkpoints:
+            # Color by importance
+            importance_emoji = {
+                'critical': '🔴',
+                'high': '🟡',
+                'medium': '🟢',
+                'low': '⚪'
+            }
+            emoji = importance_emoji.get(cp['importance'], '⚪')
+
+            click.echo(f"{emoji} {cp['id']}")
+            click.echo(f"   {cp['timestamp'][:10]} | {cp['category']} | {cp['importance']}")
+            click.echo(f"   {cp['summary'][:80]}...")
+            tags = cp.get('tags') or []
+            if tags:
+                click.echo(f"   Tags: {', '.join(tags[:5])}")
+            click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}")
+        sys.exit(1)
+
+
+@context.command('search')
+@click.argument('query')
+@click.option('--limit', default=10, help='Maximum results')
+def context_search(query, limit):
+    """Search context checkpoints"""
+    from core.context_manager import get_context_manager
+
+    try:
+        manager = get_context_manager()
+        results = manager.search_checkpoints(query, limit=limit)
+
+        if not results:
+            click.echo(f"🔍 No results for: {query}")
+            return
+
+        click.echo(f"\n🔍 Found {len(results)} result(s) for: {query}\n")
+
+        for cp in results:
+            importance_emoji = {
+                'critical': '🔴',
+                'high': '🟡',
+                'medium': '🟢',
+                'low': '⚪'
+            }
+            emoji = importance_emoji.get(cp['importance'], '⚪')
+
+            click.echo(f"{emoji} {cp['id']}")
+            click.echo(f"   {cp['timestamp'][:10]} | {cp['category']} | {cp['importance']}")
+            click.echo(f"   {cp['summary'][:80]}...")
+            click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}")
+        sys.exit(1)
+
+
+@context.command('restore')
+@click.argument('checkpoint_id')
+@click.option('--full', is_flag=True, help='Show full conversation')
+def context_restore(checkpoint_id, full):
+    """Restore a context checkpoint"""
+    from core.context_manager import get_context_manager
+
+    try:
+        manager = get_context_manager()
+        checkpoint = manager.restore(checkpoint_id)
+
+        if not checkpoint:
+            click.echo(f"❌ Checkpoint not found: {checkpoint_id}")
+            sys.exit(1)
+
+        click.echo(f"\n📖 Checkpoint: {checkpoint['id']}\n")
+        click.echo(f"Timestamp: {checkpoint['timestamp']}")
+        click.echo(f"Category: {checkpoint['category']}")
+        click.echo(f"Importance: {checkpoint['importance']}")
+        click.echo(f"Tags: {', '.join(checkpoint.get('tags', []))}")
+        click.echo(f"\nSummary:")
+        click.echo(f"{checkpoint['summary']}\n")
+
+        if checkpoint.get('metadata', {}).get('key_decisions'):
+            click.echo("Key Decisions:")
+            for decision in checkpoint['metadata']['key_decisions']:
+                click.echo(f"  - {decision}")
+            click.echo()
+
+        if full:
+            click.echo("=" * 80)
+            click.echo("FULL CONVERSATION:")
+            click.echo("=" * 80)
+            click.echo(checkpoint['conversation'])
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}")
+        sys.exit(1)
+
+
+@context.command('cleanup')
+@click.option('--dry-run', is_flag=True, help='Show what would be deleted')
+def context_cleanup(dry_run):
+    """Cleanup old context checkpoints based on retention policies"""
+    from core.context_manager import get_context_manager
+
+    try:
+        manager = get_context_manager()
+        stats = manager.cleanup_old(dry_run=dry_run)
+
+        click.echo("\n🧹 Context Checkpoint Cleanup\n")
+        click.echo(f"Total checked: {stats['total_checked']}")
+        click.echo(f"Critical kept: {stats['kept_critical']}")
+
+        if dry_run:
+            click.echo(f"Would delete: {stats['would_delete']}")
+            click.echo("\nRun without --dry-run to actually delete")
+        else:
+            click.echo(f"Deleted: {stats['deleted']}")
+
+        if stats['errors'] > 0:
+            click.echo(f"⚠️  Errors: {stats['errors']}")
+
+        click.echo("\nRetention policies:")
+        click.echo("  🔴 Critical: Never deleted")
+        click.echo("  🟡 High: 90 days")
+        click.echo("  🟢 Medium: 30 days")
+        click.echo("  ⚪ Low: 7 days")
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}")
+        sys.exit(1)
+
+
+# =============================================================================
+# Event Bus Commands
+# =============================================================================
+
+@cli.group()
+def events():
+    """Event Bus management and archival"""
+    pass
+
+
+@events.command('stats')
+@click.option('--since-hours', default=24, type=int, help='Show events from last N hours')
+def events_stats(since_hours):
+    """Show Event Bus statistics"""
+    from core.event_bus import get_event_bus
+    from datetime import datetime, timedelta
+    import os
+
+    try:
+        bus = get_event_bus()
+
+        # Get overall stats
+        all_stats = bus.stats()
+        recent_stats = bus.stats(since=datetime.now() - timedelta(hours=since_hours))
+
+        click.echo("\n📊 EVENT BUS STATISTICS\n")
+        click.echo("=" * 80)
+
+        # Database info
+        db_size_bytes = os.path.getsize(bus.db_path)
+        db_size_kb = db_size_bytes / 1024
+
+        click.echo(f"Database: {bus.db_path}")
+        click.echo(f"Size: {db_size_kb:.1f} KB ({db_size_bytes:,} bytes)")
+        click.echo()
+
+        # Total events
+        click.echo(f"Total events (all time): {all_stats['total']}")
+        click.echo(f"Recent events ({since_hours}h): {recent_stats['total']}")
+        click.echo()
+
+        # By type
+        if all_stats['by_type']:
+            click.echo("By Type:")
+            for event_type, count in sorted(all_stats['by_type'].items(), key=lambda x: x[1], reverse=True):
+                click.echo(f"  {event_type:40} {count:>6}")
+            click.echo()
+
+        # By project
+        if all_stats['by_project']:
+            click.echo("By Project:")
+            for project, count in sorted(all_stats['by_project'].items(), key=lambda x: x[1], reverse=True):
+                click.echo(f"  {project:40} {count:>6}")
+            click.echo()
+
+        # Estimate growth rate
+        if recent_stats['total'] > 0 and since_hours > 0:
+            events_per_hour = recent_stats['total'] / since_hours
+            events_per_day = events_per_hour * 24
+            events_per_month = events_per_day * 30
+            size_per_event_kb = db_size_kb / max(all_stats['total'], 1)
+
+            click.echo("Growth Projections:")
+            click.echo(f"  Rate: {events_per_hour:.1f} events/hour, {events_per_day:.0f} events/day")
+            click.echo(f"  30-day projection: {events_per_month:.0f} events (~{events_per_month * size_per_event_kb / 1024:.1f} MB)")
+            click.echo()
+
+        # Recommendations
+        if db_size_kb > 200:
+            click.echo("⚠️  WARNING: Database is growing large!")
+            click.echo("   Run 'ccc events archive' to archive old events")
+        else:
+            click.echo("✅ Database size is healthy")
+
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@events.command('archive')
+@click.option('--days', default=30, type=int, help='Archive events older than N days')
+@click.option('--dry-run', is_flag=True, help='Show what would be archived without doing it')
+def events_archive(days, dry_run):
+    """Archive old events to monthly archive databases"""
+    from core.event_bus import get_event_bus
+
+    try:
+        bus = get_event_bus()
+
+        click.echo("\n📦 EVENT BUS ARCHIVAL\n")
+        click.echo("=" * 80)
+
+        if dry_run:
+            click.echo("🔍 DRY RUN - No changes will be made\n")
+
+        click.echo(f"Archiving events older than {days} days...\n")
+
+        # Run archival
+        result = bus.archive_old_events(days=days, dry_run=dry_run)
+
+        # Show results
+        if result['archived_count'] == 0:
+            click.echo(f"✅ No events older than {days} days found")
+        else:
+            if dry_run:
+                click.echo(f"Would archive: {result['archived_count']} events")
+            else:
+                click.echo(f"✅ Archived: {result['archived_count']} events")
+
+            click.echo(f"Space freed: ~{result['space_freed_kb']:.1f} KB")
+            click.echo(f"Cutoff date: {result['cutoff_date'][:10]}")
+
+            if result['archived_months']:
+                click.echo(f"\nArchived months: {', '.join(result['archived_months'])}")
+
+            if result['archive_files']:
+                click.echo(f"\nArchive files:")
+                for filepath in result['archive_files']:
+                    if dry_run:
+                        click.echo(f"  Would create: {filepath}")
+                    else:
+                        click.echo(f"  ✅ {filepath}")
+
+        if dry_run and result['archived_count'] > 0:
+            click.echo(f"\n💡 Run without --dry-run to actually archive")
+
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        import traceback
+        traceback.print_exc()
+        sys.exit(1)
+
+
+@events.command('cleanup')
+@click.option('--older-than', default=30, type=int, help='Archive events older than N days')
+@click.option('--dry-run', is_flag=True, help='Show what would be archived')
+def events_cleanup(older_than, dry_run):
+    """Cleanup old events (alias for archive)"""
+    from core.event_bus import get_event_bus
+
+    try:
+        bus = get_event_bus()
+
+        click.echo("\n🧹 EVENT BUS CLEANUP\n")
+        click.echo("=" * 80)
+
+        if dry_run:
+            click.echo("🔍 DRY RUN - No changes will be made\n")
+
+        # Run archival
+        result = bus.archive_old_events(days=older_than, dry_run=dry_run)
+
+        # Show results
+        if result['archived_count'] == 0:
+            click.echo(f"✅ No events older than {older_than} days")
+        else:
+            click.echo(f"Events to archive: {result['archived_count']}")
+            click.echo(f"Space to free: ~{result['space_freed_kb']:.1f} KB")
+            click.echo(f"Archive months: {', '.join(result['archived_months'])}")
+
+            if dry_run:
+                click.echo(f"\n💡 Run 'ccc events cleanup --older-than {older_than}' to apply")
+            else:
+                click.echo(f"\n✅ Cleanup complete!")
+
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@events.command('recent')
+@click.option('--hours', default=24, type=int, help='Show events from last N hours')
+@click.option('--limit', default=20, type=int, help='Maximum events to show')
+@click.option('--type', 'event_type', help='Filter by event type')
+@click.option('--project', help='Filter by project')
+def events_recent(hours, limit, event_type, project):
+    """Show recent events"""
+    from core.event_bus import get_event_bus
+    from datetime import datetime, timedelta
+
+    try:
+        bus = get_event_bus()
+
+        since = datetime.now() - timedelta(hours=hours)
+        events = bus.query(event_type=event_type, project=project, since=since, limit=limit)
+
+        if not events:
+            click.echo(f"\n📭 No events found in the last {hours} hours\n")
+            return
+
+        click.echo(f"\n📋 RECENT EVENTS (last {hours}h, showing {len(events)}/{len(events)})\n")
+        click.echo("=" * 80)
+
+        for event in events:
+            timestamp = event['timestamp'][:19].replace('T', ' ')
+            project_str = f"[{event['project']}]" if event['project'] else "[core]"
+
+            click.echo(f"\n{timestamp} {project_str}")
+            click.echo(f"  Type: {event['type']}")
+            click.echo(f"  Data: {str(event['data'])[:100]}...")
+
+        click.echo("\n" + "=" * 80)
+        click.echo(f"💡 Use --type or --project to filter events")
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+# =============================================================================
+# EventRouter Commands
+# =============================================================================
+
+@events.group('router')
+def events_router():
+    """EventRouter service management"""
+    pass
+
+
+@events_router.command('start')
+@click.option('--daemon', is_flag=True, help='Run as background daemon')
+@click.option('--poll-interval', default=1.0, type=float, help='Poll interval in seconds')
+def router_start(daemon, poll_interval):
+    """Start EventRouter service"""
+    from orchestrator.event_router_service import EventRouterService
+
+    try:
+        service = EventRouterService(poll_interval=poll_interval)
+
+        # Check if already running
+        if service.is_running():
+            pid = service.get_pid()
+            click.echo(f"⚠️  EventRouter service is already running (PID: {pid})")
+            click.echo(f"💡 Use 'ccc events router stop' to stop it first")
+            sys.exit(1)
+
+        if daemon:
+            click.echo("🚀 Starting EventRouter service in background...")
+            service.start(daemonize=True)
+            click.echo(f"✅ EventRouter service started (PID: {service.get_pid()})")
+            click.echo(f"📊 Poll interval: {poll_interval}s")
+            click.echo(f"💡 Use 'ccc events router status' to check status")
+        else:
+            click.echo("🚀 Starting EventRouter service in foreground...")
+            click.echo(f"📊 Poll interval: {poll_interval}s")
+            click.echo(f"⏹️  Press Ctrl+C to stop")
+            click.echo()
+            service.start(daemonize=False)
+
+    except RuntimeError as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+    except Exception as e:
+        click.echo(f"❌ Unexpected error: {e}", err=True)
+        sys.exit(1)
+
+
+@events_router.command('stop')
+def router_stop():
+    """Stop EventRouter service"""
+    from orchestrator.event_router_service import EventRouterService
+    import signal
+
+    try:
+        service = EventRouterService()
+
+        if not service.is_running():
+            click.echo("ℹ️  EventRouter service is not running")
+            return
+
+        pid = service.get_pid()
+        click.echo(f"⏹️  Stopping EventRouter service (PID: {pid})...")
+
+        # Send SIGTERM
+        os.kill(pid, signal.SIGTERM)
+
+        # Wait for process to stop (max 5 seconds)
+        import time
+        for _ in range(50):
+            if not service.is_running():
+                break
+            time.sleep(0.1)
+
+        if service.is_running():
+            click.echo(f"⚠️  Service did not stop gracefully, forcing...")
+            os.kill(pid, signal.SIGKILL)
+            time.sleep(0.5)
+
+        click.echo(f"✅ EventRouter service stopped")
+
+    except ProcessLookupError:
+        click.echo(f"❌ Process not found (stale PID file?)")
+        # Clean up PID file
+        service = EventRouterService()
+        if service.pid_file.exists():
+            service.pid_file.unlink()
+            click.echo(f"🧹 Cleaned up PID file")
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@events_router.command('status')
+def router_status():
+    """Show EventRouter service status"""
+    from orchestrator.event_router_service import EventRouterService
+
+    try:
+        service = EventRouterService()
+        status = service.get_status()
+
+        click.echo("\n📊 EVENTROUTER SERVICE STATUS\n")
+        click.echo("=" * 80)
+
+        if status['running']:
+            click.echo(f"Status: ✅ RUNNING")
+            click.echo(f"PID: {status['pid']}")
+
+            if 'start_time' in status:
+                click.echo(f"Started: {status['start_time']}")
+
+            if 'uptime_seconds' in status:
+                uptime = int(status['uptime_seconds'])
+                hours = uptime // 3600
+                minutes = (uptime % 3600) // 60
+                seconds = uptime % 60
+                click.echo(f"Uptime: {hours}h {minutes}m {seconds}s")
+
+            if 'poll_interval' in status:
+                click.echo(f"Poll Interval: {status['poll_interval']}s")
+
+            click.echo()
+            click.echo("💡 Use 'ccc events router stats' for routing statistics")
+        else:
+            click.echo(f"Status: ⏹️  NOT RUNNING")
+            click.echo()
+            click.echo("💡 Use 'ccc events router start' to start the service")
+
+        click.echo("=" * 80)
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@events_router.command('stats')
+def router_stats():
+    """Show EventRouter statistics"""
+    from orchestrator.event_router_service import EventRouterService
+
+    try:
+        service = EventRouterService()
+
+        if not service.is_running():
+            click.echo("⚠️  EventRouter service is not running")
+            click.echo("💡 Use 'ccc events router start' to start the service")
+            return
+
+        stats = service.get_stats()
+
+        click.echo("\n📊 EVENTROUTER STATISTICS\n")
+        click.echo("=" * 80)
+
+        # Service info
+        if 'service' in stats:
+            svc = stats['service']
+            click.echo(f"Service PID: {svc.get('pid', 'N/A')}")
+            click.echo(f"Poll Interval: {svc.get('poll_interval', 'N/A')}s")
+
+            if 'uptime_seconds' in svc:
+                uptime = int(svc['uptime_seconds'])
+                hours = uptime // 3600
+                minutes = (uptime % 3600) // 60
+                click.echo(f"Uptime: {hours}h {minutes}m")
+            click.echo()
+
+        # Delivery stats
+        total = stats.get('total_deliveries', 0)
+        success = stats.get('successful', 0)
+        failed = stats.get('failed', 0)
+        success_rate = stats.get('success_rate', 0) * 100
+        avg_duration = stats.get('avg_duration_ms', 0)
+
+        click.echo("Delivery Statistics:")
+        click.echo(f"  Total deliveries: {total}")
+        click.echo(f"  Successful: {success}")
+        click.echo(f"  Failed: {failed}")
+        click.echo(f"  Success rate: {success_rate:.1f}%")
+        click.echo(f"  Avg duration: {avg_duration:.2f}ms")
+        click.echo()
+
+        # Last event ID
+        last_id = stats.get('last_event_id', 0)
+        subs = stats.get('subscriptions', 0)
+        click.echo(f"Last processed event: #{last_id}")
+        click.echo(f"Active subscriptions: {subs}")
+        click.echo()
+
+        # By module
+        by_module = stats.get('by_module', {})
+        if by_module:
+            click.echo("By Module:")
+            for module, mod_stats in sorted(by_module.items()):
+                total_mod = mod_stats.get('total', 0)
+                success_mod = mod_stats.get('success', 0)
+                failed_mod = mod_stats.get('failed', 0)
+                click.echo(f"  {module:20} {total_mod:>6} total  ({success_mod} ✅, {failed_mod} ❌)")
+            click.echo()
+
+        # By event type
+        by_type = stats.get('by_event_type', {})
+        if by_type:
+            click.echo("By Event Type:")
+            for event_type, type_stats in sorted(by_type.items()):
+                total_type = type_stats.get('total', 0)
+                click.echo(f"  {event_type:40} {total_type:>6}")
+            click.echo()
+
+        click.echo("=" * 80)
+        click.echo()
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+@events_router.command('restart')
+@click.option('--poll-interval', default=1.0, type=float, help='Poll interval in seconds')
+def router_restart(poll_interval):
+    """Restart EventRouter service"""
+    from orchestrator.event_router_service import EventRouterService
+    import signal
+    import time
+
+    try:
+        service = EventRouterService(poll_interval=poll_interval)
+
+        # Stop if running
+        if service.is_running():
+            pid = service.get_pid()
+            click.echo(f"⏹️  Stopping EventRouter service (PID: {pid})...")
+            os.kill(pid, signal.SIGTERM)
+
+            # Wait for stop
+            for _ in range(50):
+                if not service.is_running():
+                    break
+                time.sleep(0.1)
+
+            if service.is_running():
+                click.echo(f"⚠️  Forcing stop...")
+                os.kill(pid, signal.SIGKILL)
+                time.sleep(0.5)
+
+            click.echo(f"✅ Service stopped")
+
+        # Start
+        click.echo(f"🚀 Starting EventRouter service...")
+        service.start(daemonize=True)
+        click.echo(f"✅ EventRouter service restarted (PID: {service.get_pid()})")
+        click.echo(f"📊 Poll interval: {poll_interval}s")
+
+    except Exception as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+
+
+# =============================================================================
+# NotebookLM Commands
+# =============================================================================
+
+@cli.group()
+def notebooklm():
+    """Import and analyze NotebookLM transcriptions"""
+    pass
+
+
+@notebooklm.command('import')
+@click.argument('html_file', type=click.Path(exists=True))
+@click.option('--no-analyze', is_flag=True, help='Skip automatic analysis')
+def notebooklm_import(html_file, no_analyze):
+    """Import NotebookLM HTML export"""
+    import subprocess
+    cmd = ['python3', 'projects/notebooklm-integrator/cli.py', 'import-notes', html_file]
+    if no_analyze:
+        cmd.append('--no-analyze')
+    subprocess.run(cmd)
+
+
+@notebooklm.command('analyze')
+@click.argument('import_id')
+def notebooklm_analyze(import_id):
+    """Analyze an imported NotebookLM export"""
+    import subprocess
+    cmd = ['python3', 'projects/notebooklm-integrator/cli.py', 'analyze', import_id]
+    subprocess.run(cmd)
+
+
+@notebooklm.command('list')
+def notebooklm_list():
+    """List all imports"""
+    import subprocess
+    cmd = ['python3', 'projects/notebooklm-integrator/cli.py', 'list']
+    subprocess.run(cmd)
+
+
+@notebooklm.command('show')
+@click.argument('import_id')
+def notebooklm_show(import_id):
+    """Show details of a specific import"""
+    import subprocess
+    cmd = ['python3', 'projects/notebooklm-integrator/cli.py', 'show', import_id]
+    subprocess.run(cmd)
+
+
+@notebooklm.command('stats')
+def notebooklm_stats():
+    """Show statistics"""
+    import subprocess
+    cmd = ['python3', 'projects/notebooklm-integrator/cli.py', 'stats']
+    subprocess.run(cmd)
+
+
+@notebooklm.command('dashboard')
+def notebooklm_dashboard():
+    """🎨 Show beautiful analytics dashboard"""
+    import subprocess
+    cmd = ['python3', 'projects/notebooklm-integrator/cli.py', 'dashboard']
+    subprocess.run(cmd)
+
+
+# =============================================================================
+# Cache Commands (Phase 4)
+# =============================================================================
+
+@cli.group()
+def cache():
+    """Intelligent LRU caching for performance"""
+    pass
+
+
+@cache.command('stats')
+@click.option('--format', type=click.Choice(['text', 'json']), default='text', help='Output format')
+@click.option('--cache', help='Show stats for specific cache only')
+def cache_stats(format, cache):
+    """View cache statistics"""
+    import subprocess
+    cmd = ['python3', 'projects/cache-manager/cli.py', 'stats', '--format', format]
+    if cache:
+        cmd.extend(['--cache', cache])
+    subprocess.run(cmd)
+
+
+@cache.command('clear')
+@click.option('--cache', help='Clear specific cache (memories, search, tags, batch_tags, metadata)')
+@click.option('--pattern', help='Clear by pattern (e.g., "tags:*")')
+@click.option('--yes', '-y', is_flag=True, help='Skip confirmation')
+def cache_clear(cache, pattern, yes):
+    """Clear caches"""
+    import subprocess
+    cmd = ['python3', 'projects/cache-manager/cli.py', 'clear']
+    if cache:
+        cmd.extend(['--cache', cache])
+    if pattern:
+        cmd.extend(['--pattern', pattern])
+    if yes:
+        cmd.append('--yes')
+    subprocess.run(cmd)
+
+
+@cache.command('config')
+@click.option('--set', 'set_value', help='Set config value (e.g., memories.max_size=1000)')
+def cache_config(set_value):
+    """View or update cache configuration"""
+    import subprocess
+    cmd = ['python3', 'projects/cache-manager/cli.py', 'config']
+    if set_value:
+        cmd.extend(['--set', set_value])
+    subprocess.run(cmd)
+
+
+@cache.command('health')
+def cache_health():
+    """Run cache health check"""
+    import subprocess
+    cmd = ['python3', 'projects/cache-manager/cli.py', 'health']
+    subprocess.run(cmd)
+
+
+@cache.command('benchmark')
+@click.option('--operations', type=int, default=10000, help='Number of operations to benchmark')
+def cache_benchmark(operations):
+    """Run performance benchmark"""
+    import subprocess
+    cmd = ['python3', 'projects/cache-manager/cli.py', 'benchmark', '--operations', str(operations)]
+    subprocess.run(cmd)
+
+
+# =============================================================================
+# Tags Commands (Phase 5)
+# =============================================================================
+
+@cli.group()
+def tags():
+    """Local tag storage and management"""
+    pass
+
+
+@tags.command('list')
+@click.option('--format', type=click.Choice(['text', 'json']), default='text', help='Output format')
+@click.option('--min-count', type=int, default=1, help='Minimum tag count to display')
+@click.option('--limit', type=int, help='Limit number of tags to display')
+def tags_list(format, min_count, limit):
+    """List all tags with usage counts"""
+    import subprocess
+    cmd = ['python3', 'projects/tag-manager/cli.py', 'list', '--format', format, '--min-count', str(min_count)]
+    if limit:
+        cmd.extend(['--limit', str(limit)])
+    subprocess.run(cmd)
+
+
+@tags.command('add')
+@click.argument('memory_id')
+@click.argument('tags', nargs=-1, required=True)
+@click.option('--replace', is_flag=True, help='Replace existing tags instead of merging')
+@click.option('--preview', help='Content preview for the memory')
+def tags_add(memory_id, tags, replace, preview):
+    """Add tags to a memory"""
+    import subprocess
+    cmd = ['python3', 'projects/tag-manager/cli.py', 'add', memory_id] + list(tags)
+    if replace:
+        cmd.append('--replace')
+    if preview:
+        cmd.extend(['--preview', preview])
+    subprocess.run(cmd)
+
+
+@tags.command('remove')
+@click.argument('memory_id')
+@click.argument('tags', nargs=-1)
+@click.option('--all', 'remove_all', is_flag=True, help='Remove all tags from memory')
+def tags_remove(memory_id, tags, remove_all):
+    """Remove tags from a memory"""
+    import subprocess
+    cmd = ['python3', 'projects/tag-manager/cli.py', 'remove', memory_id]
+    if remove_all:
+        cmd.append('--all')
+    else:
+        cmd.extend(list(tags))
+    subprocess.run(cmd)
+
+
+@tags.command('search')
+@click.argument('tags', nargs=-1, required=True)
+@click.option('--match-all', is_flag=True, help='Match ALL tags (AND logic)')
+@click.option('--match-any', is_flag=True, help='Match ANY tag (OR logic)')
+@click.option('--format', type=click.Choice(['text', 'json']), default='text')
+def tags_search(tags, match_all, match_any, format):
+    """Search memories by tags"""
+    import subprocess
+    cmd = ['python3', 'projects/tag-manager/cli.py', 'search'] + list(tags) + ['--format', format]
+    if match_all:
+        cmd.append('--match-all')
+    if match_any:
+        cmd.append('--match-any')
+    subprocess.run(cmd)
+
+
+@tags.command('stats')
+@click.option('--format', type=click.Choice(['text', 'json']), default='text')
+def tags_stats(format):
+    """View tag statistics"""
+    import subprocess
+    cmd = ['python3', 'projects/tag-manager/cli.py', 'stats', '--format', format]
+    subprocess.run(cmd)
+
+
+@tags.command('export')
+@click.argument('output_file', type=click.Path())
+@click.option('--pretty', is_flag=True, help='Pretty print JSON output')
+def tags_export(output_file, pretty):
+    """Export tags to JSON file"""
+    import subprocess
+    cmd = ['python3', 'projects/tag-manager/cli.py', 'export', output_file]
+    if pretty:
+        cmd.append('--pretty')
+    subprocess.run(cmd)
+
+
+@tags.command('import')
+@click.argument('input_file', type=click.Path(exists=True))
+@click.option('--merge', is_flag=True, help='Merge with existing tags (default: replace)')
+@click.option('--yes', '-y', is_flag=True, help='Skip confirmation')
+def tags_import(input_file, merge, yes):
+    """Import tags from JSON file"""
+    import subprocess
+    cmd = ['python3', 'projects/tag-manager/cli.py', 'import', input_file]
+    if merge:
+        cmd.append('--merge')
+    if yes:
+        cmd.append('--yes')
+    subprocess.run(cmd)
+
+
+# =============================================================================
+# Memory Commands (Phase 6)
+# =============================================================================
+
+@cli.group()
+def memory():
+    """Centralized CRUD operations for memories"""
+    pass
+
+
+@memory.command('create')
+@click.argument('content')
+@click.option('--type', '-t', type=click.Choice(['general', 'decision', 'pattern', 'context', 'issue']), default='general', help='Memory type')
+@click.option('--tags', help='Comma-separated tags')
+@click.option('--metadata', help='JSON metadata')
+def memory_create(content, type, tags, metadata):
+    """Create a new memory"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'create', content, '--type', type]
+    if tags:
+        cmd.extend(['--tags', tags])
+    if metadata:
+        cmd.extend(['--metadata', metadata])
+    subprocess.run(cmd)
+
+
+@memory.command('get')
+@click.argument('memory_id')
+@click.option('--format', type=click.Choice(['text', 'json']), default='text', help='Output format')
+def memory_get(memory_id, format):
+    """Get a memory by ID"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'get', memory_id, '--format', format]
+    subprocess.run(cmd)
+
+
+@memory.command('list')
+@click.option('--type', '-t', type=click.Choice(['general', 'decision', 'pattern', 'context', 'issue']), help='Filter by type')
+@click.option('--tags', help='Filter by tags (comma-separated)')
+@click.option('--since', help='Filter by start date (YYYY-MM-DD)')
+@click.option('--until', help='Filter by end date (YYYY-MM-DD)')
+@click.option('--limit', '-l', type=int, default=50, help='Maximum results')
+@click.option('--format', type=click.Choice(['text', 'json']), default='text', help='Output format')
+def memory_list(type, tags, since, until, limit, format):
+    """List all memories with optional filters"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'list', '--limit', str(limit), '--format', format]
+    if type:
+        cmd.extend(['--type', type])
+    if tags:
+        cmd.extend(['--tags', tags])
+    if since:
+        cmd.extend(['--since', since])
+    if until:
+        cmd.extend(['--until', until])
+    subprocess.run(cmd)
+
+
+@memory.command('update')
+@click.argument('memory_id')
+@click.option('--content', '-c', help='New content')
+@click.option('--tags', '-t', help='New tags (comma-separated, replaces existing)')
+def memory_update(memory_id, content, tags):
+    """Update a memory"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'update', memory_id]
+    if content:
+        cmd.extend(['--content', content])
+    if tags:
+        cmd.extend(['--tags', tags])
+    subprocess.run(cmd)
+
+
+@memory.command('delete')
+@click.argument('memory_id')
+@click.option('--yes', '-y', is_flag=True, help='Skip confirmation')
+def memory_delete(memory_id, yes):
+    """Delete a memory"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'delete', memory_id]
+    if yes:
+        cmd.append('--yes')
+    subprocess.run(cmd)
+
+
+@memory.command('search')
+@click.argument('query')
+@click.option('--type', '-t', type=click.Choice(['general', 'decision', 'pattern', 'context', 'issue']), help='Filter by type')
+@click.option('--tags', help='Filter by tags (comma-separated)')
+@click.option('--limit', '-l', type=int, default=10, help='Maximum results')
+@click.option('--format', type=click.Choice(['text', 'json']), default='text', help='Output format')
+def memory_search(query, type, tags, limit, format):
+    """Search memories by query"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'search', query, '--limit', str(limit), '--format', format]
+    if type:
+        cmd.extend(['--type', type])
+    if tags:
+        cmd.extend(['--tags', tags])
+    subprocess.run(cmd)
+
+
+@memory.command('batch-create')
+@click.argument('file_path', type=click.Path(exists=True))
+def memory_batch_create(file_path):
+    """Create multiple memories from JSON file"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'batch-create', file_path]
+    subprocess.run(cmd)
+
+
+@memory.command('batch-delete')
+@click.argument('memory_ids', nargs=-1, required=True)
+@click.option('--yes', '-y', is_flag=True, help='Skip confirmation')
+def memory_batch_delete(memory_ids, yes):
+    """Delete multiple memories"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'batch-delete'] + list(memory_ids)
+    if yes:
+        cmd.append('--yes')
+    subprocess.run(cmd)
+
+
+@memory.command('export')
+@click.argument('file_path')
+@click.option('--format', '-f', type=click.Choice(['json', 'csv', 'markdown']), default='json', help='Export format')
+@click.option('--type', '-t', type=click.Choice(['general', 'decision', 'pattern', 'context', 'issue']), help='Filter by type')
+@click.option('--tags', help='Filter by tags (comma-separated)')
+@click.option('--since', help='Filter by start date (YYYY-MM-DD)')
+@click.option('--until', help='Filter by end date (YYYY-MM-DD)')
+def memory_export(file_path, format, type, tags, since, until):
+    """Export memories to file"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'export', file_path, '--format', format]
+    if type:
+        cmd.extend(['--type', type])
+    if tags:
+        cmd.extend(['--tags', tags])
+    if since:
+        cmd.extend(['--since', since])
+    if until:
+        cmd.extend(['--until', until])
+    subprocess.run(cmd)
+
+
+@memory.command('import')
+@click.argument('file_path', type=click.Path(exists=True))
+@click.option('--format', '-f', type=click.Choice(['json', 'csv']), default='json', help='Import format')
+@click.option('--skip-duplicates/--no-skip-duplicates', default=True, help='Skip duplicate content')
+def memory_import(file_path, format, skip_duplicates):
+    """Import memories from file"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'import', file_path, '--format', format]
+    if not skip_duplicates:
+        cmd.append('--no-skip-duplicates')
+    subprocess.run(cmd)
+
+
+@memory.command('stats')
+@click.option('--format', type=click.Choice(['text', 'json']), default='text', help='Output format')
+def memory_stats(format):
+    """View memory statistics"""
+    import subprocess
+    cmd = ['python3', 'projects/memory-manager/cli.py', 'stats', '--format', format]
+    subprocess.run(cmd)
+
+
+# =============================================================================
+# Category Commands (NEW - Phase 4)
+# =============================================================================
+
+@cli.group()
+def category():
+    """Manage custom project categories"""
+    pass
+
+
+@category.command('list')
+@click.option('--custom-only', is_flag=True, help='Show only custom categories')
+@click.option('--system-only', is_flag=True, help='Show only system categories')
+def category_list(custom_only, system_only):
+    """List all categories"""
+    manager = CategoryManager()
+
+    include_custom = not system_only
+    include_system = not custom_only
+
+    categories = manager.list_categories(
+        include_custom=include_custom,
+        include_system=include_system
+    )
+
+    if not categories:
+        click.echo("No categories found")
+        return
+
+    click.echo(f"\n📦 Categories ({len(categories)} total)\n")
+
+    for cat in categories:
+        marker = "🔒 SYSTEM" if cat.is_system else "✏️  CUSTOM"
+        click.echo(f"{cat.icon} {cat.name} ({cat.id}) - {marker}")
+        click.echo(f"   {cat.description}")
+        click.echo(f"   Location: {cat.location_template}")
+
+        if cat.requirements:
+            reqs = ', '.join(f"{k}: {v}" for k, v in list(cat.requirements.items())[:3])
+            click.echo(f"   Requirements: {reqs}")
+
+        click.echo()
+
+
+@category.command('show')
+@click.argument('category_id', type=CATEGORY_TYPE)
+def category_show(category_id):
+    """Show detailed information about a category"""
+    manager = CategoryManager()
+    cat = manager.get_category(category_id)
+
+    if not cat:
+        click.echo(f"❌ Category '{category_id}' not found", err=True)
+        sys.exit(1)
+
+    marker = "🔒 SYSTEM" if cat.is_system else "✏️  CUSTOM"
+
+    click.echo(f"\n{cat.icon} {cat.name} ({cat.id}) - {marker}")
+    click.echo("="*60)
+    click.echo(f"\nDescription: {cat.description}")
+    click.echo(f"Location: {cat.location_template}")
+
+    if cat.requirements:
+        click.echo(f"\nRequirements:")
+        for key, value in cat.requirements.items():
+            click.echo(f"  • {key}: {value}")
+
+    if cat.auto_classification.get('keywords'):
+        keywords = cat.auto_classification['keywords']
+        if keywords.get('name') or keywords.get('description'):
+            click.echo(f"\nAuto-classification keywords:")
+            if keywords.get('name'):
+                click.echo(f"  Name: {', '.join(keywords['name'])}")
+            if keywords.get('description'):
+                click.echo(f"  Description: {', '.join(keywords['description'])}")
+
+    if cat.protocol_overrides:
+        click.echo(f"\nProtocol overrides:")
+        for protocol, overrides in cat.protocol_overrides.items():
+            click.echo(f"  • {protocol}: {len(overrides)} override(s)")
+
+    if cat.examples:
+        click.echo(f"\nExamples: {', '.join(cat.examples)}")
+
+    if not cat.is_system and cat.created_at:
+        click.echo(f"\nCreated: {cat.created_at}")
+        if cat.updated_at and cat.updated_at != cat.created_at:
+            click.echo(f"Updated: {cat.updated_at}")
+
+    click.echo()
+
+
+@category.command('add')
+@click.argument('category_id', required=False)
+@click.option('--name', help='Display name')
+@click.option('--description', help='Category description')
+@click.option('--icon', default='📦', help='Emoji icon')
+@click.option('--location', help='Location template (use {name} placeholder)')
+@click.option('--based-on', type=CATEGORY_TYPE, help='Base on existing category')
+def category_add(category_id, name, description, icon, location, based_on):
+    """Add a new custom category (interactive if no args)"""
+    manager = CategoryManager()
+
+    # If no arguments provided, use interactive wizard
+    if not category_id:
+        from core.protocols.classify_project import ProjectClassifier
+        classifier = ProjectClassifier()
+        category = classifier._create_category_interactive()
+
+        if category:
+            click.echo(f"\n✅ Category '{category.id}' added successfully!")
+        else:
+            click.echo("\n❌ Category creation cancelled")
+
+        return
+
+    # Otherwise, create from arguments
+    from core.protocols.category_manager import CategoryDefinition
+
+    # Auto-convert to kebab-case
+    from core.protocols.classify_project import ProjectClassifier
+    category_id = ProjectClassifier._to_kebab_case(category_id)
+
+    # Check if exists
+    if manager.category_exists(category_id):
+        click.echo(f"❌ Category '{category_id}' already exists", err=True)
+        sys.exit(1)
+
+    # Get base category if specified
+    base_cat = None
+    if based_on:
+        base_cat = manager.get_category(based_on)
+        if not base_cat:
+            click.echo(f"❌ Base category '{based_on}' not found", err=True)
+            sys.exit(1)
+
+    # Build category
+    category = CategoryDefinition(
+        id=category_id,
+        name=name or category_id.replace('-', ' ').title(),
+        description=description or f"Custom category: {category_id}",
+        location_template=location or f"ClaudeCodeChampion/projects/{category_id}/{{name}}/",
+        icon=icon,
+        requirements=base_cat.requirements.copy() if base_cat else {},
+        auto_classification={"keywords": {"name": [], "description": []}, "patterns": []},
+        validation_rules=base_cat.validation_rules.copy() if base_cat else {},
+        auto_setup_steps=base_cat.auto_setup_steps.copy() if base_cat else [],
+        protocol_overrides={},
+        is_system=False,
+        examples=[]
+    )
+
+    # Validate and add
+    result = manager.add_category(category)
+
+    if result.is_valid:
+        click.echo(f"✅ Category '{category_id}' added successfully!")
+        if based_on:
+            click.echo(f"   Based on: {base_cat.icon} {base_cat.name}")
+    else:
+        click.echo(f"❌ Failed to add category:", err=True)
+        for error in result.errors:
+            click.echo(f"   • {error}", err=True)
+        sys.exit(1)
+
+
+@category.command('delete')
+@click.argument('category_id', type=CATEGORY_TYPE)
+@click.option('--yes', '-y', is_flag=True, help='Skip confirmation')
+def category_delete(category_id, yes):
+    """Delete a custom category"""
+    manager = CategoryManager()
+
+    cat = manager.get_category(category_id)
+
+    if not cat:
+        click.echo(f"❌ Category '{category_id}' not found", err=True)
+        sys.exit(1)
+
+    if cat.is_system:
+        click.echo(f"❌ Cannot delete system category '{category_id}'", err=True)
+        sys.exit(1)
+
+    # Confirm
+    if not yes:
+        click.echo(f"\n⚠️  Delete category '{cat.icon} {cat.name}' ({category_id})?")
+        click.echo(f"   Existing projects will retain this classification")
+        confirm = input("\nConfirm deletion? (y/N): ").strip().lower()
+
+        if confirm != 'y':
+            click.echo("❌ Deletion cancelled")
+            return
+
+    # Delete
+    result = manager.delete_category(category_id)
+
+    if result.is_valid:
+        click.echo(f"✅ Category '{category_id}' deleted")
+        for warning in result.warnings:
+            click.echo(f"⚠️  {warning}")
+    else:
+        click.echo(f"❌ Failed to delete category:", err=True)
+        for error in result.errors:
+            click.echo(f"   • {error}", err=True)
+        sys.exit(1)
+
+
+@category.command('classify')
+@click.argument('name')
+@click.argument('description', required=False)
+def category_classify(name, description):
+    """Test auto-classification for a project"""
+    manager = CategoryManager()
+
+    # If no description, prompt for it
+    if not description:
+        description = click.prompt("Project description", default="")
+
+    # Classify
+    category_id = manager.classify_from_description(name, description)
+
+    if category_id:
+        cat = manager.get_category(category_id)
+        click.echo(f"\n✅ Classified as: {cat.icon} {cat.name} ({category_id})")
+        click.echo(f"   {cat.description}")
+        click.echo(f"   Location: {cat.location_template}")
+    else:
+        click.echo(f"\n⚠️  No matching category found")
+        click.echo("   Consider creating a custom category with:")
+        click.echo(f"   ./ccc category add")
+
+
+# =============================================================================
+# Main Entry Point
+# =============================================================================
+
+if __name__ == '__main__':
+    cli()

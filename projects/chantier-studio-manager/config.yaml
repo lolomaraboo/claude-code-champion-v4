@@ -1,0 +1,51 @@
+project:
+  name: "Chantier Studio Manager"
+  version: "1.0.0"
+  description: "Système complet de gestion de chantier pour studio d'enregistrement"
+
+database:
+  path: ".studio_chantier.db"
+  backup_enabled: true
+  backup_frequency: "daily"
+
+export:
+  default_format: "pdf"
+  output_dir: "exports"
+
+modules:
+  project_planner:
+    enabled: true
+    default_phases:
+      - "Étude et conception"
+      - "Préparation du site"
+      - "Gros œuvre"
+      - "Isolation acoustique"
+      - "Électricité et câblage"
+      - "Finitions"
+      - "Installation équipements"
+      - "Tests et réglages"
+
+  budget_manager:
+    enabled: true
+    currency: "EUR"
+    alert_threshold: 0.9  # Alerte à 90% du budget
+
+  materials_db:
+    enabled: true
+    categories:
+      - "Isolation acoustique"
+      - "Matériaux de construction"
+      - "Équipement audio"
+      - "Électricité"
+      - "Câblage"
+      - "Mobilier"
+      - "Décoration"
+
+  checklist:
+    enabled: true
+    auto_reminder: true
+
+  journal:
+    enabled: true
+    photo_support: true
+    max_photo_size_mb: 10

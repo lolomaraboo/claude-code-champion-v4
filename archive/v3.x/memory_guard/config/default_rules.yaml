@@ -1,0 +1,211 @@
+# Default Attribution Rules for MemoryGuard Phase 2
+#
+# This file defines rules for automatically detecting which project
+# a work session belongs to based on file paths, keywords, and branch names.
+#
+# Rule Structure:
+#   projects:
+#     ProjectName:
+#       priority: 1-10 (higher = more important, default 5)
+#       path_patterns: List of glob patterns with weights
+#       content_patterns: List of regex/literal patterns with weights
+#       keywords: List of project-specific keywords
+#       keyword_weight: Weight for keyword matching (0.0-1.0)
+#       branch_patterns: List of branch name patterns with weights
+#       combine_method: "max" | "sum" | "average" (default: max)
+
+projects:
+  # ClaudeCodeChampion - Main project (highest priority)
+  ClaudeCodeChampion:
+    priority: 10
+
+    # Path patterns (glob)
+    path_patterns:
+      # Core modules
+      - pattern: "**/mem0_bridge.py"
+        weight: 0.9
+      - pattern: "**/project_manager.py"
+        weight: 0.9
+      - pattern: "**/tag_manager.py"
+        weight: 0.8
+      - pattern: "**/auto_tagger.py"
+        weight: 0.8
+      - pattern: "**/dashboard_server.py"
+        weight: 0.8
+
+      # Memory & configuration
+      - pattern: "**/.mem0/**"
+        weight: 0.7
+      - pattern: "**/projects.json"
+        weight: 0.7
+
+      # Tests
+      - pattern: "**/test_mem0_bridge.py"
+        weight: 0.6
+      - pattern: "**/test_project_manager.py"
+        weight: 0.6
+
+      # Documentation
+      - pattern: "**/README.md"
+        weight: 0.3
+      - pattern: "**/TODO.md"
+        weight: 0.3
+
+    # Keywords
+    keywords:
+      - Mem0Bridge
+      - ProjectManager
+      - TagManager
+      - AutoTagger
+      - ClaudeCodeChampion
+      - dashboard_server
+      - mem0_bridge
+      - project_manager
+      - tag_manager
+
+    keyword_weight: 0.6
+
+    # Branch patterns
+    branch_patterns:
+      - pattern: "main"
+        weight: 0.2
+      - pattern: "feature/*"
+        weight: 0.3
+      - pattern: "*champion*"
+        weight: 0.5
+
+    combine_method: "max"
+
+  # Organisator - Code analysis tool (medium priority)
+  organisator:
+    priority: 7
+
+    # Path patterns
+    path_patterns:
+      # Core modules
+      - pattern: "**/organisator/**"
+        weight: 0.9
+      - pattern: "**/core/analyzer.py"
+        weight: 0.8
+      - pattern: "**/core/parsers/**"
+        weight: 0.7
+      - pattern: "**/core/graph/**"
+        weight: 0.7
+      - pattern: "**/core/metrics/**"
+        weight: 0.7
+      - pattern: "**/core/patterns/**"
+        weight: 0.7
+      - pattern: "**/core/engine/**"
+        weight: 0.7
+      - pattern: "**/core/automation/**"
+        weight: 0.7
+
+      # MCP Server
+      - pattern: "**/mcp_server/**"
+        weight: 0.8
+
+      # CLI
+      - pattern: "**/cli/commands.py"
+        weight: 0.7
+
+      # Tests & fixtures
+      - pattern: "**/fixtures/**"
+        weight: 0.5
+      - pattern: "**/test_organisator.py"
+        weight: 0.6
+
+    # Keywords
+    keywords:
+      - Organisator
+      - ProjectAnalyzer
+      - HealthScore
+      - DependencyGraph
+      - PythonParser
+      - PatternDetector
+      - SuggestionEngine
+      - MigrationPlanner
+      - OrganisatorMCPServer
+      - health_score
+      - dependency_graph
+
+    keyword_weight: 0.6
+
+    # Branch patterns
+    branch_patterns:
+      - pattern: "*organisator*"
+        weight: 0.6
+      - pattern: "*org-*"
+        weight: 0.5
+      - pattern: "*pattern*"
+        weight: 0.4
+      - pattern: "*migration*"
+        weight: 0.4
+
+    combine_method: "max"
+
+  # MemoryGuard - Memory attribution verification (part of ClaudeCodeChampion)
+  MemoryGuard:
+    priority: 8
+
+    # Path patterns
+    path_patterns:
+      # Core modules
+      - pattern: "**/memory_guard/**"
+        weight: 0.9
+      - pattern: "**/core/analyzers/**"
+        weight: 0.8
+      - pattern: "**/core/rules/**"
+        weight: 0.8
+      - pattern: "**/core/verification/**"
+        weight: 0.8
+      - pattern: "**/core/types.py"
+        weight: 0.7
+
+      # Configuration
+      - pattern: "**/config/default_rules.yaml"
+        weight: 0.7
+
+      # Tests
+      - pattern: "**/test_memory_guard*.py"
+        weight: 0.7
+
+    # Keywords
+    keywords:
+      - MemoryGuard
+      - MemoryGuardian
+      - WorkContext
+      - AttributionResult
+      - GitAnalyzer
+      - FileScanner
+      - ProjectDetector
+      - WorkContextAnalyzer
+      - PatternMatcher
+      - RuleEngine
+      - memory_guard
+      - attribution
+      - verification
+
+    keyword_weight: 0.7
+
+    # Branch patterns
+    branch_patterns:
+      - pattern: "*memory-guard*"
+        weight: 0.7
+      - pattern: "*memguard*"
+        weight: 0.6
+      - pattern: "*attribution*"
+        weight: 0.5
+
+    combine_method: "max"
+
+# Global settings
+settings:
+  # Minimum confidence threshold for automatic attribution
+  # Below this, always ask for confirmation (used in Phase 3)
+  min_confidence_threshold: 0.7
+
+  # Default combine method if not specified in rule
+  default_combine_method: "max"
+
+  # Enable rule priority boosting
+  enable_priority_boost: true

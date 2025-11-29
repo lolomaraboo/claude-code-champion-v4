@@ -1,0 +1,283 @@
+# Protocol 3: Pre-Modification Verification Configuration
+#
+# Principle: "If it works, don't touch it"
+# Always verify before modifying critical files
+#
+# Date: 2025-11-13
+# Version: 1.0
+
+# =============================================================================
+# Critical Files - Files that need verification before modification
+# =============================================================================
+
+critical_files:
+  # Core API - Affects all projects
+  - pattern: "mem0_bridge.py"
+    reason: "Core API - affects all projects and integrations"
+    risk_level: "CRITICAL"
+    checklist:
+      - "Run full test suite: pytest tests/"
+      - "Update CHANGELOG.md if API changes"
+      - "Check dependent modules: project_manager.py, cache_manager.py"
+      - "Verify backward compatibility"
+      - "Test with at least 2 different projects"
+
+  # Hooks - Run every session
+  - pattern: ".claude/hooks/*.sh"
+    reason: "Runs every session - bugs affect all users"
+    risk_level: "HIGH"
+    checklist:
+      - "Test hook manually: bash .claude/hooks/{filename}"
+      - "Verify exit codes (must be 0 for success)"
+      - "Check for undefined variables (use set -u)"
+      - "Test with and without Claude Code context"
+      - "Verify no blocking operations (should be <2s)"
+
+  # Project Manager - Multi-project isolation
+  - pattern: "project_manager.py"
+    reason: "Multi-project isolation - data loss risk"
+    risk_level: "CRITICAL"
+    checklist:
+      - "Test with 2+ projects simultaneously"
+      - "Verify isolation (no cross-contamination)"
+      - "Backup .mem0/projects.json before commit"
+      - "Test project switching"
+      - "Verify active_project file integrity"
+
+  # Cache Manager - Performance critical
+  - pattern: "cache_manager.py"
+    reason: "Performance optimization - regression risk"
+    risk_level: "HIGH"
+    checklist:
+      - "Run performance benchmarks: pytest tests/test_cache_manager.py -v"
+      - "Verify cache invalidation works"
+      - "Test cache hits and misses"
+      - "Check memory usage (no leaks)"
+      - "Verify backward compatibility with existing caches"
+
+  # Tag Manager - Data integrity
+  - pattern: "tag_manager.py"
+    reason: "Tag system - data corruption risk"
+    risk_level: "MEDIUM"
+    checklist:
+      - "Test batch operations"
+      - "Verify tag uniqueness"
+      - "Check tag merging logic"
+      - "Test with large tag sets (1000+ tags)"
+
+  # Protocol Modules - Infrastructure
+  - pattern: "core/protocols/*.py"
+    reason: "Protocol infrastructure - affects workflows"
+    risk_level: "HIGH"
+    checklist:
+      - "Run protocol tests: pytest tests/test_protocols/"
+      - "Update PROTOCOLS_ARCHITECTURE.md if design changes"
+      - "Test CLI integration: ./ccc --help"
+      - "Verify no breaking changes to existing workflows"
+
+  # Database - Data persistence
+  - pattern: ".mem0/project_index.db"
+    reason: "SQLite database - data loss risk"
+    risk_level: "CRITICAL"
+    checklist:
+      - "Create backup: cp .mem0/project_index.db .mem0/project_index.db.backup"
+      - "Verify database integrity: sqlite3 .mem0/project_index.db 'PRAGMA integrity_check'"
+      - "Test migrations if schema changes"
+      - "Export to markdown before changes: ccc index export"
+
+  # CLI Entry Point
+  - pattern: "ccc"
+    reason: "Main CLI interface - user-facing"
+    risk_level: "HIGH"
+    checklist:
+      - "Test all commands: ccc --help"
+      - "Verify command parsing"
+      - "Test error handling"
+      - "Check backward compatibility"
+
+  # Configuration Files
+  - pattern: ".protocols/global/*.yaml"
+    reason: "Global protocol configuration - affects all operations"
+    risk_level: "MEDIUM"
+    checklist:
+      - "Validate YAML syntax"
+      - "Test config loading: python -c 'from core.protocols.config_loader import load_protocol_config; load_protocol_config(...)'"
+      - "Verify no breaking changes to existing configs"
+      - "Update documentation if structure changes"
+
+# =============================================================================
+# Auto-Backup Settings
+# =============================================================================
+
+auto_backup:
+  enabled: true
+  backup_dir: ".backups/pre-modify/"
+  retention_days: 30  # Keep backups for 30 days
+
+  # Patterns to auto-backup (always backup before modifying)
+  critical_patterns:
+    - "*.py"
+    - ".claude/hooks/*"
+    - ".mem0/project_index.db"
+    - ".protocols/global/*.yaml"
+
+  # Exclude from backup (too large or auto-generated)
+  exclude_patterns:
+    - "*.pyc"
+    - "__pycache__/*"
+    - ".git/*"
+    - "*.log"
+    - ".backups/*"
+
+# =============================================================================
+# Dependency Detection
+# =============================================================================
+
+dependency_check:
+  enabled: true
+
+  # Methods to find dependencies
+  methods:
+    # Python imports
+    - type: "python_imports"
+      patterns:
+        - "import {filename}"
+        - "from {filename} import"
+        - "from {module}.{filename} import"
+
+    # Shell sourcing
+    - type: "shell_source"
+      patterns:
+        - "source {filepath}"
+        - ". {filepath}"
+
+    # CLI usage
+    - type: "cli_usage"
+      patterns:
+        - "./{filename}"
+        - "bash {filepath}"
+        - "python3 {filepath}"
+
+  # Search locations
+  search_paths:
+    - "."
+    - "core/**/*.py"
+    - "tests/**/*.py"
+    - ".claude/hooks/*.sh"
+    - ".claude/agents/*.md"
+
+# =============================================================================
+# Test Suggestions
+# =============================================================================
+
+test_suggestions:
+  enabled: true
+
+  # Mapping: file pattern → test files to run
+  test_mappings:
+    "mem0_bridge.py":
+      - "tests/test_mem0_bridge.py"
+      - "tests/test_integration/test_mem0_workflows.py"
+
+    "project_manager.py":
+      - "tests/test_project_manager.py"
+      - "tests/test_integration/test_multi_project.py"
+
+    "cache_manager.py":
+      - "tests/test_cache_manager.py"
+
+    "core/protocols/*.py":
+      - "tests/test_protocols/"
+
+    ".claude/hooks/*.sh":
+      - "tests/test_hooks/"  # If exists
+
+    # Default: try to find tests with similar name
+    "*":
+      - "tests/test_{filename_without_ext}.py"
+
+# =============================================================================
+# Verification Strictness Levels
+# =============================================================================
+
+strictness_levels:
+  # CRITICAL: Block modification until all checks pass
+  CRITICAL:
+    block_modification: true
+    require_all_checks: true
+    require_tests_pass: true
+    require_backup: true
+
+  # HIGH: Warn strongly but allow override
+  HIGH:
+    block_modification: false
+    require_all_checks: false
+    require_tests_pass: true
+    require_backup: true
+
+  # MEDIUM: Show checklist, user decides
+  MEDIUM:
+    block_modification: false
+    require_all_checks: false
+    require_tests_pass: false
+    require_backup: true
+
+  # LOW: Informational only
+  LOW:
+    block_modification: false
+    require_all_checks: false
+    require_tests_pass: false
+    require_backup: false
+
+# =============================================================================
+# Guardian Agent Settings
+# =============================================================================
+
+guardian:
+  # Auto-invoke @protocol-guardian when critical file is about to be modified
+  auto_invoke: true
+
+  # TTS notifications
+  notifications:
+    enabled: true
+    critical_files: "⚠️ Fichier Critique Détecté"
+    high_risk: "🔶 Fichier Risqué"
+    tests_required: "🧪 Tests Requis"
+
+  # Integration with Claude Code
+  show_in_editor: true  # Show warning in editor (if supported)
+
+  # Timeout for verification (prevent hanging)
+  timeout_seconds: 300  # 5 minutes max for verification
+
+# =============================================================================
+# Per-Project Overrides (Example)
+# =============================================================================
+
+# Projects can extend this with .protocols/projects/{name}/protocols.yaml
+# Example:
+#
+# verification:
+#   critical_files:
+#     - pattern: "src/api/auth.py"
+#       reason: "Authentication - security critical"
+#       risk_level: "CRITICAL"
+#       checklist:
+#         - "Security review by team lead"
+#         - "Run security scan: bandit src/api/auth.py"
+#         - "Test all auth flows"
+
+# =============================================================================
+# Notes
+# =============================================================================
+
+# Usage:
+#   1. Manual: ccc verify <file>
+#   2. Automatic: @protocol-guardian (invoked by hook)
+#   3. Pre-commit: Git hook integration (optional)
+#
+# Philosophy:
+#   - Prevention > Recovery
+#   - Verification < 5 minutes (fast feedback)
+#   - User control (can override with justification)
+#   - Learn from mistakes (P6 Adaptive will suggest new rules)

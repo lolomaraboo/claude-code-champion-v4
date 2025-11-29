@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}Journal - Chantier Studio Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1><i class="bi bi-journal-text"></i> Journal de Chantier</h1>
+            <p class="text-muted">Historique des événements et observations</p>
+        </div>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newEntryModal">
+            <i class="bi bi-plus-circle"></i> Nouvelle entrée
+        </button>
+    </div>
+</div>
+
+<!-- Modal: Nouvelle entrée journal -->
+<div class="modal fade" id="newEntryModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-journal-plus"></i> Nouvelle entrée journal</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="newEntryForm">
+                    <div class="mb-3">
+                        <label class="form-label">Type</label>
+                        <select class="form-select" id="entryType" required>
+                            <option value="NOTE">Note</option>
+                            <option value="PROGRESS">Progrès</option>
+                            <option value="ISSUE">Problème</option>
+                            <option value="SOLUTION">Solution</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Titre</label>
+                        <input type="text" class="form-control" id="entryTitle" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Contenu</label>
+                        <textarea class="form-control" id="entryContent" rows="4" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Auteur</label>
+                        <input type="text" class="form-control" id="entryAuthor" value="Web User">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="createJournalEntry()">Créer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="timeline">
+    {% for entry in entries %}
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <div>
+                <h5 class="mb-0">{{ entry.title }}</h5>
+                <small class="text-muted">
+                    <i class="bi bi-calendar3"></i> {{ entry.date.strftime('%d/%m/%Y %H:%M') }}
+                    {% if entry.author %} - Par {{ entry.author }}{% endif %}
+                </small>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                {% if entry.entry_type == 'PROGRESS' %}
+                    <span class="badge bg-success"><i class="bi bi-arrow-up-circle"></i> Progrès</span>
+                {% elif entry.entry_type == 'ISSUE' %}
+                    <span class="badge bg-danger"><i class="bi bi-exclamation-triangle"></i> Problème</span>
+                {% elif entry.entry_type == 'SOLUTION' %}
+                    <span class="badge bg-info"><i class="bi bi-lightbulb"></i> Solution</span>
+                {% else %}
+                    <span class="badge bg-secondary"><i class="bi bi-sticky"></i> Note</span>
+                {% endif %}
+                <button class="btn btn-sm btn-outline-secondary" onclick="deleteJournalEntry({{ entry.id }})" title="Supprimer">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            <p class="mb-2">{{ entry.content }}</p>
+            {% if entry.weather %}
+            <p class="mb-0">
+                <i class="bi bi-cloud-sun"></i>
+                <small class="text-muted">Météo: {{ entry.weather }}</small>
+            </p>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if not entries %}
+<div class="alert alert-info">
+    <i class="bi bi-info-circle"></i> Aucune entrée dans le journal pour le moment.
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function createJournalEntry() {
+    const type = document.getElementById('entryType').value;
+    const title = document.getElementById('entryTitle').value;
+    const content = document.getElementById('entryContent').value;
+    const author = document.getElementById('entryAuthor').value;
+
+    if (!title || !content) {
+        alert('Veuillez remplir tous les champs obligatoires');
+        return;
+    }
+
+    fetch('/api/journal', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            entry_type: type,
+            title: title,
+            content: content,
+            author: author
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Fermer le modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('newEntryModal'));
+            modal.hide();
+
+            // Reset form
+            document.getElementById('newEntryForm').reset();
+
+            // Le WebSocket va rafraîchir la page automatiquement
+            console.log('Journal entry created:', data.id);
+        } else {
+            alert('Erreur lors de la création');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+function deleteJournalEntry(entryId) {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer cette entrée du journal ?')) {
+        return;
+    }
+
+    fetch(`/api/journal/${entryId}`, {
+        method: 'DELETE'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            console.log('Journal entry deleted:', entryId);
+            // Le WebSocket va rafraîchir la page automatiquement
+        } else {
+            alert('Erreur lors de la suppression');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+</script>
+{% endblock %}

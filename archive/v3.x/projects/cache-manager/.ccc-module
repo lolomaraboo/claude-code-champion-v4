@@ -1,0 +1,78 @@
+# CCC Module Manifest for cache-manager
+# Version: 1.0
+# Format: YAML
+
+name: cache
+version: 1.0.0
+description: "Intelligent LRU caching with event-driven invalidation"
+
+# CLI Configuration
+cli:
+  entry: "cli.py"
+  commands:
+    # Core operations
+    - stats      # View cache statistics
+    - clear      # Clear caches
+    - config     # View/update configuration
+    - health     # Health check
+    - benchmark  # Performance benchmarking
+
+    # Event Handling (Phase 4)
+    - handle-event
+
+# Event Bus Integration
+events:
+  # Events this module emits
+  emit:
+    - cache.hit           # Cache hit occurred
+    - cache.miss          # Cache miss occurred
+    - cache.invalidated   # Cache was invalidated
+    - cache.cleared       # Cache was cleared
+    - cache.evicted       # Item evicted from cache
+    - cache.stats_updated # Periodic stats emission
+
+  # Events this module listens for
+  listen:
+    - memory.added        # From memory-core (invalidate search + tags)
+    - memory.updated      # From memory-core (invalidate search + tags + memories)
+    - memory.deleted      # From memory-core (invalidate ALL caches)
+    - memory.tag_added    # From memory-core (invalidate tags + search)
+    - memory.tag_removed  # From memory-core (invalidate tags + search)
+
+# Dependencies
+dependencies:
+  python: ">=3.9"
+  packages: []  # Stdlib only!
+
+# Configuration Paths (relative to module root)
+config:
+  config_file: "config.yaml"
+
+# Health Check
+health:
+  check_command: "health"
+  check_interval: 300  # seconds (5 minutes)
+
+# Module Metadata
+metadata:
+  author: "ClaudeCodeChampion Team"
+  created: "2025-11-14"
+  license: "MIT"
+  repository: "https://github.com/anthropics/ClaudeCodeChampion"
+  documentation: "../../docs/cache-manager.md"
+
+  # Module Status
+  status: "stable"
+  maturity: "production"
+
+  # Integration Status
+  standalone: true       # Can run without orchestrator
+  event_bus: true        # Integrates with Event Bus
+  project_index: false   # Does not use PROJECT-INDEX
+
+# Tests
+tests:
+  directory: "tests/"
+  count: 20
+  coverage: 95
+  command: "pytest tests/"

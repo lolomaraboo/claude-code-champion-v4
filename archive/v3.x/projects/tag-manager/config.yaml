@@ -1,0 +1,67 @@
+# Tag Manager Configuration
+# Version: 2.0.0
+
+# Global settings
+global:
+  enabled: true
+  auto_save: true  # Auto-save after each operation
+  log_level: "INFO"
+
+# Storage settings
+storage:
+  format: "json"  # Storage format (json only for now)
+  backup_enabled: true
+  backup_interval: 3600  # Backup every hour
+  max_backups: 10
+
+# Tag normalization
+normalization:
+  lowercase: true  # Convert tags to lowercase
+  strip_whitespace: true
+  max_tag_length: 50
+  allowed_chars: "a-z0-9_-"  # Regex pattern for allowed characters
+  replace_spaces_with: "_"  # Replace spaces with underscore
+
+# Search settings
+search:
+  default_match_mode: "all"  # 'all' (AND) or 'any' (OR)
+  case_sensitive: false
+  fuzzy_matching: false  # Future: fuzzy search
+
+# Auto-tagging (future feature)
+auto_tag:
+  enabled: false
+  rules: []
+  # Example rules:
+  # - pattern: "bug"
+  #   tags: ["bug", "issue"]
+  # - pattern: "feature"
+  #   tags: ["feature", "enhancement"]
+
+# Statistics & Monitoring
+monitoring:
+  enabled: true
+  track_usage: true  # Track tag usage over time
+  warn_on_unused_tags: 30  # Warn if tag unused for 30 days
+  top_tags_count: 10  # Number of top tags to show in stats
+
+# Event emission settings
+events:
+  emit_on_add: true
+  emit_on_remove: true
+  emit_on_update: true
+  emit_on_search: false  # Don't emit on every search (too noisy)
+  emit_stats_interval: 300  # Emit stats every 5 minutes
+
+# Cache integration (with cache-manager module)
+cache:
+  enabled: true
+  use_cache_manager: true  # Integrate with cache-manager module
+  local_cache_size: 1000  # Local LRU cache size
+  ttl_seconds: 600  # 10 minutes
+
+# Project isolation
+projects:
+  multi_project_mode: true
+  isolation: "strict"  # 'strict' or 'shared'
+  project_specific_tags: true

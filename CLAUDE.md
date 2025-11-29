@@ -1,0 +1,2 @@
+- utilise rsync ou scp pour copier sur le vps. Git push ne marche pas et il faudrait le debugger
+- memorise comment tu viens de te connecter en ssh au vps

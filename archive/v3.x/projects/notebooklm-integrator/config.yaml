@@ -1,0 +1,48 @@
+# NotebookLM Integrator Configuration
+
+module:
+  name: "notebooklm"
+  version: "1.0.0"
+  description: "Import and analyze NotebookLM transcriptions to generate CCC ideas"
+
+paths:
+  data_dir: "../../.mem0/notebooklm"
+  imports_file: "../../.mem0/notebooklm/imports.json"
+  notes_dir: "../../.mem0/notebooklm/notes"
+
+analyzer:
+  # Auto-create ideas in CCC
+  auto_create_ideas: true
+
+  # Minimum confidence score to create ideas (0.0-1.0)
+  min_confidence: 0.3
+
+  # Maximum ideas to create per import
+  max_ideas_per_import: 20
+
+  # Priority threshold for tool suggestions
+  tool_priority_threshold: "medium"  # low, medium, high
+
+parser:
+  # Maximum content length to analyze (chars)
+  max_content_length: 50000
+
+  # Export formats
+  export_formats:
+    - json
+    - markdown
+
+integration:
+  # Emit events to CCC Event Bus
+  emit_events: true
+
+  # Event types to emit
+  events:
+    - "notebooklm.imported"
+    - "notebooklm.analyzed"
+    - "notebooklm.idea_created"
+
+  # Tags to add to auto-generated ideas
+  default_tags:
+    - "notebooklm"
+    - "auto-generated"

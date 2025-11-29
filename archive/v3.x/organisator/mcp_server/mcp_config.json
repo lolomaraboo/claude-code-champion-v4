@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "organisator": {
+      "command": "python3",
+      "args": [
+        "-m",
+        "organisator.mcp_server.server"
+      ],
+      "description": "Intelligent code organization tool - analyze, suggest, and migrate Python codebases to better architectural patterns",
+      "env": {},
+      "disabled": false,
+      "alwaysAllow": []
+    }
+  }
+}

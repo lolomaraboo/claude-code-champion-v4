@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>NotebookLM Export Example</title>
+</head>
+<body>
+    <div class="elements-container">
+        <div class="note-item">
+            <h2>Podcast: Architecture Microservices et DevOps</h2>
+            <div class="content">
+                <p>Dans cet épisode, nous avons discuté de l'importance de Docker et Kubernetes pour déployer des microservices. Les principaux points abordés :</p>
+
+                <ul>
+                    <li><strong>Containerisation</strong> : Docker permet d'isoler les services et de garantir la reproductibilité</li>
+                    <li><strong>Orchestration</strong> : Kubernetes est crucial pour gérer les containers en production</li>
+                    <li><strong>Monitoring</strong> : Prometheus et Grafana sont essentiels pour la surveillance</li>
+                    <li><strong>CI/CD</strong> : GitHub Actions automatise le déploiement</li>
+                </ul>
+
+                <p>Une recommandation importante : <em>toujours mettre en place un système de monitoring avant de déployer en production</em>. C'est une best practice qui peut sauver beaucoup de temps en cas de problème.</p>
+
+                <p>Nous avons aussi parlé de l'importance des tests automatisés avec pytest pour garantir la qualité du code.</p>
+            </div>
+        </div>
+
+        <div class="note-item">
+            <h2>Notes: Conférence IA et LLM 2025</h2>
+            <div class="content">
+                <p>Conférence sur les Large Language Models et leur intégration dans les applications modernes.</p>
+
+                <h3>Insights clés :</h3>
+                <p><strong>Point crucial :</strong> L'intégration de Claude et autres LLMs nécessite une architecture bien pensée pour gérer les coûts et la latence.</p>
+
+                <p>Les speakers ont recommandé d'utiliser le Model Context Protocol (MCP) pour standardiser les interactions avec les LLMs. C'est une approche qui va devenir de plus en plus importante.</p>
+
+                <h3>Outils mentionnés :</h3>
+                <ul>
+                    <li>Claude API d'Anthropic</li>
+                    <li>OpenAI GPT-4</li>
+                    <li>Notion pour la documentation des prompts</li>
+                    <li>Redis pour le caching des réponses</li>
+                </ul>
+
+                <p>Une idée intéressante : <em>need a dashboard to visualize LLM usage and costs in real-time</em>. Ça pourrait être un outil très utile pour les équipes qui utilisent beaucoup d'API LLM.</p>
+            </div>
+        </div>
+
+        <div class="note-item">
+            <h2>Transcript: Discussion sur les systèmes de gestion de projets</h2>
+            <div class="content">
+                <p>Discussion avec l'équipe sur comment améliorer notre système de gestion de projets.</p>
+
+                <h3>Problèmes identifiés :</h3>
+                <ul>
+                    <li><strong>Performance issue</strong> : Le système actuel est trop lent quand on a plus de 1000 tâches</li>
+                    <li><strong>Bug</strong> : Les notifications ne fonctionnent pas correctement avec Slack</li>
+                    <li>Manque de fonctionnalités d'export des données</li>
+                </ul>
+
+                <h3>Solutions proposées :</h3>
+                <p>Nous devrions <em>integrate with Notion</em> pour permettre aux utilisateurs de synchroniser leurs tâches. Beaucoup d'équipes utilisent déjà Notion et ça faciliterait l'adoption.</p>
+
+                <p>Une autre suggestion : <em>automate the creation of daily summaries</em> pour que chaque membre de l'équipe reçoive un résumé automatique de ses tâches du jour.</p>
+
+                <p><strong>Important :</strong> Il faut mettre en place un système de caching avec Redis ou Memcached pour résoudre les problèmes de performance.</p>
+
+                <h3>Action items :</h3>
+                <ul>
+                    <li>Fix the Slack webhook integration</li>
+                    <li>Optimize database queries for better search performance</li>
+                    <li>Add export to CSV/JSON functionality</li>
+                    <li>Integrate version control with Git for tracking changes</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,82 @@
+# CCC Module Manifest for tag-manager
+# Version: 1.0
+# Format: YAML
+
+name: tags
+version: 2.0.0
+description: "Local tag storage and management with event-driven updates"
+
+# CLI Configuration
+cli:
+  entry: "cli.py"
+  commands:
+    # Core operations
+    - list       # List all tags with counts
+    - add        # Add tags to memory
+    - remove     # Remove tags from memory
+    - search     # Search memories by tags
+    - stats      # View tag statistics
+
+    # Data operations
+    - export     # Export tags to JSON
+    - import     # Import tags from JSON
+
+    # Event Handling (Phase 5)
+    - handle-event
+
+# Event Bus Integration
+events:
+  # Events this module emits
+  emit:
+    - tag.added          # Tag(s) added to memory
+    - tag.removed        # Tag(s) removed from memory
+    - tag.updated        # Tags updated for memory
+    - tag.searched       # Tag search performed
+    - tag.stats_updated  # Periodic stats emission
+
+  # Events this module listens for
+  listen:
+    - memory.added       # From mem0_bridge (auto-tag if configured)
+    - memory.deleted     # From mem0_bridge (cleanup tags)
+    - cache.invalidated  # From cache-manager (sync state)
+
+# Dependencies
+dependencies:
+  python: ">=3.9"
+  packages:
+    - click>=8.0.0
+    - pyyaml>=6.0.0
+
+# Configuration Paths (relative to module root)
+config:
+  config_file: "config.yaml"
+  tags_file: "tags.json"  # Or project-specific location
+
+# Health Check
+health:
+  check_command: "stats"
+  check_interval: 600  # seconds (10 minutes)
+
+# Module Metadata
+metadata:
+  author: "ClaudeCodeChampion Team"
+  created: "2025-11-14"
+  license: "MIT"
+  repository: "https://github.com/anthropics/ClaudeCodeChampion"
+  documentation: "../../docs/tag-manager.md"
+
+  # Module Status
+  status: "stable"
+  maturity: "production"
+
+  # Integration Status
+  standalone: true       # Can run without orchestrator
+  event_bus: true        # Integrates with Event Bus
+  project_index: false   # Does not use PROJECT-INDEX
+
+# Tests
+tests:
+  directory: "tests/"
+  count: 25
+  coverage: 95
+  command: "pytest tests/"

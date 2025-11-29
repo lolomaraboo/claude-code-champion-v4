@@ -1,0 +1,88 @@
+# Custom Project Categories
+# User-defined categories that extend CCC's classification system
+#
+# These categories are merged with base_categories at runtime.
+# They can be created via CLI: ccc category add <name>
+#
+# Author: ClaudeCodeChampion Team
+# Date: 2025-11-19
+
+# =============================================================================
+# Custom Categories
+# =============================================================================
+# Add your custom categories below. Each category can define:
+# - name: Display name
+# - description: What this category represents
+# - icon: Emoji icon for display
+# - location_template: Where projects are created (use {name} placeholder)
+# - auto_classification: Keywords and patterns for auto-detection
+# - requirements: What's required (tests, docs, etc.)
+# - validation_rules: Custom validation logic
+# - auto_setup_steps: Initialization steps
+# - protocol_overrides: Per-protocol customization
+#
+# Example:
+#
+# custom_categories:
+#   ml-project:
+#     name: "Machine Learning Project"
+#     description: "ML/AI projects with notebooks and datasets"
+#     icon: "🤖"
+#     location_template: "ClaudeCodeChampion/ml-projects/{name}/"
+#     auto_classification:
+#       keywords:
+#         name: ["ml", "ai", "model", "neural"]
+#         description: ["machine learning", "deep learning", "AI", "model", "dataset"]
+#       patterns:
+#         - regex: ".*(-ml|-ai|-model)$"
+#           confidence: 0.85
+#     requirements:
+#       jupyter_notebook: true
+#       dataset_management: true
+#       model_versioning: recommended
+#       tests: true
+#     validation_rules:
+#       required_files: ["notebooks/", "data/", "models/"]
+#     auto_setup_steps:
+#       - "Create notebooks/ directory"
+#       - "Create data/ and models/ directories"
+#       - "Add .gitignore for large files"
+#       - "Create requirements.txt with ML dependencies"
+#     protocol_overrides:
+#       verification:
+#         critical_files:
+#           - pattern: "models/*.pkl"
+#             reason: "Model files - version control critical"
+#             risk_level: "HIGH"
+#       documentation:
+#         session_summary_triggers:
+#           changes_count_min: 3
+#     created_at: "2025-11-19T12:00:00"
+#     updated_at: "2025-11-19T12:00:00"
+
+custom_categories: {}
+
+# =============================================================================
+# Notes
+# =============================================================================
+#
+# Creating categories:
+#   1. Manual: Edit this file and add to custom_categories dict
+#   2. CLI: ccc category add <name> --template=<base_category>
+#   3. Interactive: During project classification, choose "Create new category"
+#
+# Category ID rules:
+#   - Must be kebab-case (lowercase-with-dashes)
+#   - 3-50 characters
+#   - Must not conflict with base categories
+#
+# Protocol overrides:
+#   - Can make protocols STRICTER but not weaker
+#   - Global protocol rules cannot be bypassed
+#   - Use sparingly - most projects should use base categories
+#
+# Best practices:
+#   - Create categories for recurring project patterns
+#   - Don't create categories for one-off projects
+#   - Keep auto_classification keywords specific
+#   - Document protocol_overrides with clear reasons

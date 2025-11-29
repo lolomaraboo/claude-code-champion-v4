@@ -1,0 +1,23 @@
+[flake8]
+max-line-length = 120
+exclude =
+    .git,
+    __pycache__,
+    .venv,
+    venv,
+    build,
+    dist,
+    *.egg-info,
+    .mem0,
+    htmlcov,
+    .pytest_cache
+ignore =
+    # Line too long (handled by black)
+    E501,
+    # Line break before binary operator (conflicts with black)
+    W503,
+    # Whitespace before ':' (conflicts with black)
+    E203
+per-file-ignores =
+    __init__.py:F401
+max-complexity = 15

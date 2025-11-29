@@ -1,0 +1,591 @@
+# ============================================================================= #
+# ClaudeCodeChampion - Category Templates                                      #
+# ============================================================================= #
+#
+# Ready-to-use category templates for common project types.
+# Copy and adapt these templates to create your own custom categories.
+#
+# Usage:
+#   1. Copy a template below
+#   2. Modify the fields (id, name, description, etc.)
+#   3. Add to .protocols/global/custom_categories.yaml
+#   4. Or use: ./ccc category add <id> --based-on <template>
+#
+# Author: ClaudeCodeChampion Team
+# Date: 2025-11-19
+# ============================================================================= #
+
+templates:
+
+  # ===========================================================================
+  # Web Development
+  # ===========================================================================
+
+  web-frontend:
+    name: "Web Frontend Application"
+    description: "Single-page application (SPA) with modern frontend framework"
+    icon: "🌐"
+    location: "web-apps/{name}/"
+    requires:
+      tests: true
+      documentation: recommended
+      ci_cd: recommended
+    auto_classification:
+      keywords:
+        name: ["web", "frontend", "spa", "app", "ui"]
+        description: ["frontend", "react", "vue", "angular", "svelte", "web app"]
+      patterns:
+        - regex: ".*-web$"
+          confidence: 0.85
+        - regex: ".*-frontend$"
+          confidence: 0.9
+    validation_rules:
+      min_name_length: 3
+    auto_setup_steps:
+      - "Create src/ directory"
+      - "Create public/ directory"
+      - "Create tests/ directory"
+      - "Initialize package.json"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 75
+        critical_files:
+          - pattern: "src/**/*.{js,jsx,ts,tsx}"
+            risk_level: "HIGH"
+            description: "Frontend source code"
+          - pattern: "package.json"
+            risk_level: "MEDIUM"
+            description: "Dependencies"
+    examples:
+      - "admin-dashboard-web"
+      - "ecommerce-frontend"
+      - "analytics-ui"
+
+  web-backend:
+    name: "Web Backend API"
+    description: "REST/GraphQL API backend service"
+    icon: "⚙️"
+    location: "api-services/{name}/"
+    requires:
+      tests: true
+      documentation: true
+      api_docs: recommended
+    auto_classification:
+      keywords:
+        name: ["api", "backend", "service", "server"]
+        description: ["api", "rest", "graphql", "backend", "microservice"]
+      patterns:
+        - regex: ".*-api$"
+          confidence: 0.9
+        - regex: ".*-backend$"
+          confidence: 0.85
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create src/ directory"
+      - "Create tests/ directory"
+      - "Create docs/api/ for API documentation"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 85
+        critical_files:
+          - pattern: "src/routes/**/*"
+            risk_level: "CRITICAL"
+            description: "API routes"
+          - pattern: "src/models/**/*"
+            risk_level: "HIGH"
+            description: "Data models"
+    examples:
+      - "user-auth-api"
+      - "payment-service-api"
+
+  full-stack:
+    name: "Full-Stack Web Application"
+    description: "Complete web app with frontend and backend"
+    icon: "🔥"
+    location: "full-stack/{name}/"
+    requires:
+      tests: true
+      documentation: true
+      docker: recommended
+    auto_classification:
+      keywords:
+        name: ["fullstack", "full-stack", "webapp"]
+        description: ["full stack", "fullstack", "complete application"]
+      patterns:
+        - regex: ".*-fullstack$"
+          confidence: 0.9
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create frontend/ directory"
+      - "Create backend/ directory"
+      - "Create docker-compose.yml"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 80
+    examples:
+      - "social-platform-fullstack"
+
+  # ===========================================================================
+  # Machine Learning & AI
+  # ===========================================================================
+
+  ml-model:
+    name: "Machine Learning Model"
+    description: "ML/DL model development and training"
+    icon: "🤖"
+    location: "ml-models/{name}/"
+    requires:
+      tests: true
+      documentation: true
+      gpu: optional
+    auto_classification:
+      keywords:
+        name: ["ml", "model", "ai", "neural", "deep"]
+        description: ["machine learning", "deep learning", "neural network", "model"]
+      patterns:
+        - regex: ".*-ml$"
+          confidence: 0.95
+        - regex: ".*-model$"
+          confidence: 0.8
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create models/ directory"
+      - "Create data/ directory"
+      - "Create notebooks/ directory"
+      - "Create training/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 70
+        critical_files:
+          - pattern: "models/*.{pkl,h5,pt,onnx}"
+            risk_level: "CRITICAL"
+            description: "Trained models"
+          - pattern: "training/*.py"
+            risk_level: "HIGH"
+            description: "Training scripts"
+    examples:
+      - "sentiment-analysis-ml"
+      - "image-classifier-model"
+
+  data-pipeline:
+    name: "Data Pipeline"
+    description: "ETL/ELT data processing pipeline"
+    icon: "📊"
+    location: "data-pipelines/{name}/"
+    requires:
+      tests: true
+      documentation: true
+      monitoring: recommended
+    auto_classification:
+      keywords:
+        name: ["data", "pipeline", "etl", "processing"]
+        description: ["data pipeline", "etl", "data processing", "ingestion"]
+      patterns:
+        - regex: ".*-pipeline$"
+          confidence: 0.85
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create pipelines/ directory"
+      - "Create transforms/ directory"
+      - "Create tests/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 75
+    examples:
+      - "user-analytics-pipeline"
+
+  # ===========================================================================
+  # Mobile Development
+  # ===========================================================================
+
+  mobile-app:
+    name: "Mobile Application"
+    description: "Native or cross-platform mobile app"
+    icon: "📱"
+    location: "mobile-apps/{name}/"
+    requires:
+      tests: true
+      documentation: recommended
+    auto_classification:
+      keywords:
+        name: ["mobile", "app", "ios", "android"]
+        description: ["mobile app", "ios", "android", "react native", "flutter"]
+      patterns:
+        - regex: ".*-mobile$"
+          confidence: 0.9
+        - regex: ".*-app$"
+          confidence: 0.6
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create src/ directory"
+      - "Create assets/ directory"
+      - "Create tests/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 70
+    examples:
+      - "fitness-tracker-mobile"
+      - "chat-app-mobile"
+
+  # ===========================================================================
+  # CLI & Tools
+  # ===========================================================================
+
+  cli-tool:
+    name: "Command-Line Tool"
+    description: "CLI utility or command-line application"
+    icon: "⚡"
+    location: "cli-tools/{name}/"
+    requires:
+      tests: true
+      documentation: true
+    auto_classification:
+      keywords:
+        name: ["cli", "tool", "command"]
+        description: ["command line", "cli", "terminal", "tool"]
+      patterns:
+        - regex: ".*-cli$"
+          confidence: 0.95
+        - regex: ".*-tool$"
+          confidence: 0.7
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create cli.py entry point"
+      - "Create commands/ directory"
+      - "Create tests/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 80
+        critical_files:
+          - pattern: "cli.py"
+            risk_level: "HIGH"
+            description: "CLI entry point"
+    examples:
+      - "deploy-tool-cli"
+      - "backup-manager-cli"
+
+  automation-script:
+    name: "Automation Script"
+    description: "Task automation and scripting"
+    icon: "🔄"
+    location: "automation/{name}/"
+    requires:
+      tests: recommended
+      documentation: true
+    auto_classification:
+      keywords:
+        name: ["automation", "script", "auto"]
+        description: ["automation", "script", "automate", "task"]
+      patterns:
+        - regex: "auto-.*"
+          confidence: 0.8
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create scripts/ directory"
+      - "Create config/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 60
+    examples:
+      - "auto-deployment"
+      - "auto-backup-script"
+
+  # ===========================================================================
+  # Libraries & Packages
+  # ===========================================================================
+
+  library:
+    name: "Library/Package"
+    description: "Reusable library or package"
+    icon: "📚"
+    location: "libraries/{name}/"
+    requires:
+      tests: true
+      documentation: true
+      versioning: true
+    auto_classification:
+      keywords:
+        name: ["lib", "library", "package", "sdk"]
+        description: ["library", "package", "sdk", "module"]
+      patterns:
+        - regex: ".*-lib$"
+          confidence: 0.9
+        - regex: "lib-.*"
+          confidence: 0.85
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create src/ directory"
+      - "Create tests/ directory"
+      - "Create docs/ directory"
+      - "Create examples/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 90
+        critical_files:
+          - pattern: "src/**/*"
+            risk_level: "HIGH"
+            description: "Library source code"
+    examples:
+      - "utils-lib"
+      - "http-client-lib"
+
+  # ===========================================================================
+  # Infrastructure & DevOps
+  # ===========================================================================
+
+  infrastructure:
+    name: "Infrastructure as Code"
+    description: "Infrastructure configuration and deployment"
+    icon: "🏗️"
+    location: "infrastructure/{name}/"
+    requires:
+      documentation: true
+      version_control: true
+    auto_classification:
+      keywords:
+        name: ["infra", "infrastructure", "terraform", "k8s"]
+        description: ["infrastructure", "terraform", "kubernetes", "docker", "deployment"]
+      patterns:
+        - regex: ".*-infra$"
+          confidence: 0.9
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create terraform/ directory"
+      - "Create kubernetes/ directory"
+      - "Create docs/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 50
+        critical_files:
+          - pattern: "*.tf"
+            risk_level: "CRITICAL"
+            description: "Terraform configurations"
+    examples:
+      - "aws-infrastructure"
+      - "k8s-cluster-infra"
+
+  microservice:
+    name: "Microservice"
+    description: "Independent microservice component"
+    icon: "🔷"
+    location: "microservices/{name}/"
+    requires:
+      tests: true
+      documentation: true
+      docker: true
+      monitoring: recommended
+    auto_classification:
+      keywords:
+        name: ["service", "microservice", "ms"]
+        description: ["microservice", "service", "component"]
+      patterns:
+        - regex: ".*-service$"
+          confidence: 0.85
+        - regex: ".*-ms$"
+          confidence: 0.8
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create src/ directory"
+      - "Create tests/ directory"
+      - "Create Dockerfile"
+      - "Create docker-compose.yml"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 80
+    examples:
+      - "auth-service"
+      - "notification-service"
+
+  # ===========================================================================
+  # Game Development
+  # ===========================================================================
+
+  game:
+    name: "Game Project"
+    description: "Video game development"
+    icon: "🎮"
+    location: "games/{name}/"
+    requires:
+      version_control: true
+      documentation: recommended
+    auto_classification:
+      keywords:
+        name: ["game", "gaming"]
+        description: ["game", "gaming", "unity", "godot", "unreal"]
+      patterns:
+        - regex: ".*-game$"
+          confidence: 0.95
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create assets/ directory"
+      - "Create scripts/ directory"
+      - "Create scenes/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 50
+    examples:
+      - "puzzle-game"
+      - "rpg-game"
+
+  # ===========================================================================
+  # Documentation & Content
+  # ===========================================================================
+
+  documentation:
+    name: "Documentation Project"
+    description: "Technical documentation and guides"
+    icon: "📖"
+    location: "docs/{name}/"
+    requires:
+      version_control: true
+    auto_classification:
+      keywords:
+        name: ["docs", "documentation", "guide"]
+        description: ["documentation", "docs", "guide", "manual"]
+      patterns:
+        - regex: ".*-docs$"
+          confidence: 0.9
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create docs/ directory"
+      - "Create assets/ directory"
+      - "Create README.md"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 0
+    examples:
+      - "api-documentation"
+      - "user-guide-docs"
+
+  # ===========================================================================
+  # Testing & QA
+  # ===========================================================================
+
+  test-suite:
+    name: "Test Suite"
+    description: "Comprehensive testing project"
+    icon: "🧪"
+    location: "test-suites/{name}/"
+    requires:
+      documentation: true
+    auto_classification:
+      keywords:
+        name: ["test", "testing", "qa"]
+        description: ["test", "testing", "qa", "quality assurance"]
+      patterns:
+        - regex: ".*-tests$"
+          confidence: 0.9
+        - regex: "test-.*"
+          confidence: 0.85
+    validation_rules: {}
+    auto_setup_steps:
+      - "Create tests/ directory"
+      - "Create fixtures/ directory"
+      - "Create reports/ directory"
+    protocol_overrides:
+      verification:
+        tests_coverage_min: 95
+    examples:
+      - "integration-tests"
+      - "e2e-test-suite"
+
+# =============================================================================
+# Quick Start Examples
+# =============================================================================
+
+quick_examples:
+  # Copy-paste ready examples
+
+  minimal_custom_category: |
+    my-custom-category:
+      name: "My Custom Category"
+      description: "Custom category for my projects"
+      icon: "⭐"
+      location: "custom-projects/{name}/"
+      requires:
+        tests: true
+      auto_classification:
+        keywords:
+          name: ["custom", "my"]
+          description: []
+        patterns: []
+      validation_rules: {}
+      auto_setup_steps: []
+      protocol_overrides: {}
+      is_system: false
+      examples: []
+
+  advanced_custom_category: |
+    advanced-analytics:
+      name: "Advanced Analytics Platform"
+      description: "Complex analytics with ML and real-time processing"
+      icon: "📈"
+      location: "analytics-platforms/{name}/"
+      requires:
+        tests: true
+        documentation: true
+        monitoring: true
+        alerts: recommended
+      auto_classification:
+        keywords:
+          name: ["analytics", "analysis", "metrics"]
+          description: ["analytics", "metrics", "dashboard", "reporting"]
+        patterns:
+          - regex: ".*-analytics$"
+            confidence: 0.9
+          - regex: "analytics-.*"
+            confidence: 0.85
+      validation_rules:
+        min_name_length: 5
+      auto_setup_steps:
+        - "Create pipelines/ directory"
+        - "Create dashboards/ directory"
+        - "Create ml-models/ directory"
+        - "Create docs/ directory"
+        - "Initialize monitoring"
+      protocol_overrides:
+        verification:
+          tests_coverage_min: 85
+          critical_files:
+            - pattern: "pipelines/**/*.py"
+              risk_level: "CRITICAL"
+              description: "Data pipelines"
+            - pattern: "ml-models/**/*"
+              risk_level: "HIGH"
+              description: "ML models"
+        documentation:
+          sections:
+            - "Architecture Overview"
+            - "Data Flow Diagrams"
+            - "API Documentation"
+      is_system: false
+      examples:
+        - "user-behavior-analytics"
+        - "sales-metrics-analytics"
+
+# =============================================================================
+# Usage Instructions
+# =============================================================================
+
+usage: |
+  # How to use these templates:
+
+  ## Method 1: CLI (Recommended)
+  ./ccc category add my-web-app --based-on web-frontend --name "My Web App"
+
+  ## Method 2: Manual YAML
+  1. Copy a template from above
+  2. Paste into .protocols/global/custom_categories.yaml under 'custom_categories:'
+  3. Modify the ID, name, and other fields
+  4. Reload CCC
+
+  ## Method 3: Interactive
+  ./ccc category add
+  # Follow the interactive wizard
+
+  ## Verify
+  ./ccc category list
+  ./ccc category show <your-category-id>
+
+  ## Test Classification
+  ./ccc category classify "my-project-name" "my project description"

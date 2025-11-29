@@ -1,0 +1,364 @@
+{% extends "base.html" %}
+
+{% block title %}Matériaux - Chantier Studio Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1><i class="bi bi-boxes"></i> Matériaux</h1>
+            <p class="text-muted">Gestion de l'inventaire et des commandes</p>
+        </div>
+        <div>
+            <a href="/export/materials/excel" class="btn btn-success me-2" title="Exporter vers Excel">
+                <i class="bi bi-file-earmark-excel"></i> Excel
+            </a>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newMaterialModal">
+                <i class="bi bi-plus-circle"></i> Nouveau matériau
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Nouveau matériau -->
+<div class="modal fade" id="newMaterialModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-plus-circle"></i> Ajouter un matériau</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="newMaterialForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Catégorie *</label>
+                            <select class="form-select" id="materialCategory" required>
+                                <option value="">Sélectionner...</option>
+                                <option value="Isolation acoustique">Isolation acoustique</option>
+                                <option value="Matériaux de construction">Matériaux de construction</option>
+                                <option value="Équipement audio">Équipement audio</option>
+                                <option value="Électricité">Électricité</option>
+                                <option value="Câblage">Câblage</option>
+                                <option value="Mobilier">Mobilier</option>
+                                <option value="Décoration">Décoration</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Nom *</label>
+                            <input type="text" class="form-control" id="materialName" required>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Marque</label>
+                            <input type="text" class="form-control" id="materialBrand">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Quantité nécessaire *</label>
+                            <input type="number" class="form-control" id="materialQtyNeeded" min="0" step="0.01" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Unité *</label>
+                            <select class="form-select" id="materialUnit" required>
+                                <option value="unité">unité(s)</option>
+                                <option value="m²">m²</option>
+                                <option value="m³">m³</option>
+                                <option value="kg">kg</option>
+                                <option value="L">L</option>
+                                <option value="ml">ml</option>
+                                <option value="boîte">boîte(s)</option>
+                                <option value="paquet">paquet(s)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Prix unitaire (€) *</label>
+                            <input type="number" class="form-control" id="materialPrice" step="0.01" min="0" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Qté commandée</label>
+                            <input type="number" class="form-control" id="materialQtyOrdered" min="0" step="0.01" value="0">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Qté reçue</label>
+                            <input type="number" class="form-control" id="materialQtyReceived" min="0" step="0.01" value="0">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="createMaterial()">Créer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>#</th>
+                        <th>Catégorie</th>
+                        <th>Nom</th>
+                        <th>Marque</th>
+                        <th class="text-center">Nécessaire</th>
+                        <th class="text-center">Commandé</th>
+                        <th class="text-center">Reçu</th>
+                        <th class="text-center">Utilisé</th>
+                        <th class="text-center">Stock actuel</th>
+                        <th class="text-center">Stock min</th>
+                        <th>Prix unitaire</th>
+                        <th style="width: 80px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mat in materials %}
+                    <tr data-material-id="{{ mat.id }}">
+                        <td class="text-muted">{{ mat.id }}</td>
+                        <td class="editable-cell" data-field="category" data-value="{{ mat.category }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            <span class="badge bg-secondary">{{ mat.category }}</span>
+                        </td>
+                        <td class="editable-cell" data-field="name" style="cursor: pointer;" title="Cliquer pour éditer"><strong>{{ mat.name }}</strong></td>
+                        <td class="editable-cell" data-field="brand" style="cursor: pointer;" title="Cliquer pour éditer">{{ mat.brand or '-' }}</td>
+                        <td class="text-center">{{ mat.quantity_needed }} {{ mat.unit }}</td>
+                        <td class="editable-cell text-center" data-field="quantity_ordered" data-value="{{ mat.quantity_ordered }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            {% if mat.quantity_ordered > 0 %}
+                                <span class="text-warning">{{ mat.quantity_ordered }}</span>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell text-center" data-field="quantity_received" data-value="{{ mat.quantity_received }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            {% if mat.quantity_received > 0 %}
+                                <span class="text-success">{{ mat.quantity_received }}</span>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell text-center" data-field="quantity_used" data-value="{{ mat.quantity_used }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            {% if mat.quantity_used > 0 %}
+                                <span class="text-info">{{ mat.quantity_used }}</span>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell text-center" data-field="stock_current" data-value="{{ mat.stock_current }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            {% if mat.stock_current < mat.stock_minimum %}
+                                <span class="badge bg-danger">
+                                    <i class="bi bi-exclamation-triangle"></i> {{ mat.stock_current }} {{ mat.unit }}
+                                </span>
+                            {% elif mat.stock_current < (mat.stock_minimum * 1.5) %}
+                                <span class="badge bg-warning text-dark">
+                                    <i class="bi bi-exclamation-circle"></i> {{ mat.stock_current }} {{ mat.unit }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-success">{{ mat.stock_current }} {{ mat.unit }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell text-center" data-field="stock_minimum" data-value="{{ mat.stock_minimum }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            <small class="text-muted">{{ mat.stock_minimum }}</small>
+                        </td>
+                        <td class="editable-cell" data-field="unit_price" data-value="{{ mat.unit_price }}" style="cursor: pointer;" title="Cliquer pour éditer">{{ "%.2f"|format(mat.unit_price) }} €</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="deleteMaterial({{ mat.id }})" title="Supprimer">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if not materials %}
+<div class="alert alert-info">
+    <i class="bi bi-info-circle"></i> Aucun matériau enregistré.
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function createMaterial() {
+    const category = document.getElementById('materialCategory').value;
+    const name = document.getElementById('materialName').value;
+    const brand = document.getElementById('materialBrand').value;
+    const qtyNeeded = parseFloat(document.getElementById('materialQtyNeeded').value);
+    const unit = document.getElementById('materialUnit').value;
+    const price = parseFloat(document.getElementById('materialPrice').value);
+    const qtyOrdered = parseFloat(document.getElementById('materialQtyOrdered').value) || 0;
+    const qtyReceived = parseFloat(document.getElementById('materialQtyReceived').value) || 0;
+
+    if (!category || !name || !qtyNeeded || !unit || !price) {
+        alert('Veuillez remplir tous les champs requis');
+        return;
+    }
+
+    fetch('/api/materials', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            category: category,
+            name: name,
+            brand: brand || null,
+            quantity_needed: qtyNeeded,
+            unit: unit,
+            unit_price: price,
+            quantity_ordered: qtyOrdered,
+            quantity_received: qtyReceived
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Fermer le modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('newMaterialModal'));
+            modal.hide();
+
+            // Reset form
+            document.getElementById('newMaterialForm').reset();
+
+            // Le WebSocket va rafraîchir la page automatiquement
+            console.log('Material created:', data.id);
+        } else {
+            alert('Erreur lors de la création');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+function deleteMaterial(materialId) {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer ce matériau ?')) {
+        return;
+    }
+
+    fetch(`/api/materials/${materialId}`, {
+        method: 'DELETE'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            console.log('Material deleted:', materialId);
+            // Le WebSocket va rafraîchir la page automatiquement
+        } else {
+            alert('Erreur lors de la suppression');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+// ========== Édition inline ==========
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.editable-cell').forEach(cell => {
+        cell.addEventListener('click', function(e) {
+            if (this.querySelector('input, select')) return;
+
+            const materialId = this.closest('tr').dataset.materialId;
+            const field = this.dataset.field;
+            const currentValue = this.dataset.value || this.textContent.trim().replace(' €', '').replace('-', '');
+            const originalContent = this.innerHTML;
+
+            let input;
+            if (field === 'category') {
+                input = document.createElement('select');
+                input.className = 'form-select form-select-sm';
+                input.innerHTML = `
+                    <option value="Isolation acoustique">Isolation acoustique</option>
+                    <option value="Matériaux de construction">Matériaux de construction</option>
+                    <option value="Équipement audio">Équipement audio</option>
+                    <option value="Électricité">Électricité</option>
+                    <option value="Câblage">Câblage</option>
+                    <option value="Mobilier">Mobilier</option>
+                    <option value="Décoration">Décoration</option>
+                `;
+                input.value = currentValue;
+            } else if (field === 'quantity_ordered' || field === 'quantity_received') {
+                input = document.createElement('input');
+                input.type = 'number';
+                input.className = 'form-control form-control-sm';
+                input.value = currentValue;
+                input.step = '0.01';
+                input.min = '0';
+            } else if (field === 'unit_price') {
+                input = document.createElement('input');
+                input.type = 'number';
+                input.className = 'form-control form-control-sm';
+                input.value = currentValue;
+                input.step = '0.01';
+                input.min = '0';
+            } else {
+                input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'form-control form-control-sm';
+                input.value = currentValue;
+            }
+
+            this.innerHTML = '';
+            this.appendChild(input);
+            input.focus();
+
+            const saveEdit = () => {
+                let newValue = input.value;
+                this.innerHTML = originalContent;
+
+                const updateData = {};
+                if (field === 'quantity_ordered' || field === 'quantity_received' || field === 'unit_price') {
+                    updateData[field] = parseFloat(newValue) || 0;
+                } else {
+                    updateData[field] = newValue || null;
+                }
+
+                fetch(`/api/materials/${materialId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(updateData)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        this.style.backgroundColor = '#d4edda';
+                        setTimeout(() => { this.style.backgroundColor = ''; }, 1000);
+                        console.log('Material updated:', materialId, field, newValue);
+                    } else {
+                        alert('Erreur lors de la mise à jour');
+                        this.innerHTML = originalContent;
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Erreur de connexion');
+                    this.innerHTML = originalContent;
+                });
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    this.innerHTML = originalContent;
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    saveEdit();
+                }
+            });
+
+            input.addEventListener('blur', saveEdit);
+        });
+    });
+});
+</script>
+{% endblock %}

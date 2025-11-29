@@ -1,0 +1,46 @@
+# Memory Manager Configuration
+# CCC v3 Module
+
+# Module metadata
+module:
+  name: memory-manager
+  version: 1.0.0
+  description: Centralized CRUD operations for memories with event-driven updates
+
+# Memory settings
+memory:
+  default_type: general
+  max_batch_size: 100
+  enable_duplicate_detection: true
+  duplicate_threshold: 0.9  # Similarity threshold for duplicate detection
+
+# Export settings
+export:
+  default_format: json
+  include_metadata: true
+  pretty_print: true
+
+# Import settings
+import:
+  skip_duplicates: true
+  validate_content: true
+  max_import_size: 1000
+
+# Event settings
+events:
+  emit_on_create: true
+  emit_on_update: true
+  emit_on_delete: true
+  emit_on_batch: true
+
+# Integration settings
+integrations:
+  cache_manager: true
+  tag_manager: true
+  event_bus: true
+
+# Performance settings
+performance:
+  enable_caching: true
+  cache_ttl: 300  # seconds
+  batch_chunk_size: 50

@@ -1,0 +1,125 @@
+# CCC Module Manifest for idea-capture
+# Version: 1.0
+# Format: YAML
+
+name: ideas
+version: 1.0.0
+description: "Rapid idea capture with AI classification and duplicate detection"
+
+# CLI Configuration
+cli:
+  entry: "cli.py"  # Entry point for CLI commands
+  commands:
+    # Core CRUD
+    - add
+    - list
+    - show
+    - update
+    - delete
+
+    # Search & Discovery
+    - search
+    - comment
+    - vote
+
+    # Analytics & Insights
+    - stats
+    - analyze
+    - trends
+
+    # P6 Adaptive
+    - adjust-threshold
+
+    # Export & Views
+    - export
+    - export-backup
+    - restore
+    - board
+    - detail
+
+    # Promotion
+    - promote
+
+    # Event Handling (Phase 3)
+    - handle-event
+
+# Event Bus Integration
+events:
+  # Events this module emits
+  emit:
+    - idea.created         # When new idea is created
+    - idea.updated         # When idea is updated
+    - idea.deleted         # When idea is deleted (hard or archive)
+    - idea.voted           # When idea receives vote
+    - idea.commented       # When comment is added
+    - idea.promoted        # When idea is promoted to project
+    - ideas.restored       # When ideas are restored from backup
+    - duplicate.detected   # When P4 finds duplicates
+    - threshold.adjusted   # When P6 adjusts duplicate threshold
+
+  # Events this module listens for
+  listen:
+    - project.indexed      # From PROJECT-INDEX (for auto-linking)
+    - protocol.updated     # From adaptive protocols (P6)
+    - context.compacted    # From context manager (for checkpoints)
+
+# Dependencies
+dependencies:
+  python: ">=3.9"
+  packages:
+    - click>=8.0
+    - rich>=10.0
+    - pyyaml>=5.4
+
+# Configuration Paths (relative to module root)
+config:
+  database: "../../.mem0/ideas.db"
+  config_file: "config.yaml"
+  backups_dir: "../../.mem0/backups"
+
+# Health Check
+health:
+  check_command: "stats"
+  check_interval: 300  # seconds (5 minutes)
+
+# Protocols Integration (P1-P6)
+protocols:
+  # P1: Classification
+  - name: "auto-classify"
+    enabled: true
+    config: "classifier.py"
+
+  # P4: Duplicate Detection
+  - name: "duplicate-detection"
+    enabled: true
+    threshold: 0.25
+    algorithm: "jaccard"
+
+  # P6: Adaptive Patterns
+  - name: "adaptive-threshold"
+    enabled: true
+    analyzer: "idea_analyzer.py"
+
+# Module Metadata
+metadata:
+  author: "ClaudeCodeChampion Team"
+  created: "2025-11-13"
+  license: "MIT"
+  repository: "https://github.com/anthropics/ClaudeCodeChampion"
+  documentation: "../../docs/idea-capture.md"
+
+  # Module Status
+  status: "stable"       # stable | beta | alpha | deprecated
+  maturity: "production" # prototype | development | production
+
+  # Integration Status
+  standalone: true       # Can run without orchestrator
+  event_bus: true        # Integrates with Event Bus
+  project_index: true    # Integrates with PROJECT-INDEX
+
+# Tests
+tests:
+  directory: "tests/"
+  count: 47
+  coverage: 100
+  command: "pytest tests/"

@@ -1,0 +1,18 @@
+# ClaudeCodeChampion Dependencies
+
+# Core dependencies
+requests>=2.31.0
+mem0ai>=1.1.23
+openai>=1.12.0
+
+# Web Dashboard (optional)
+fastapi>=0.121.0
+uvicorn>=0.38.0
+
+# Development & Testing
+pytest>=8.4.0
+pytest-mock>=3.15.0
+pytest-asyncio>=1.2.0
+pytest-cov>=7.0.0
+black>=24.0.0
+isort>=5.13.0

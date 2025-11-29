@@ -1,0 +1,224 @@
+# Protocol 5: Documentation Systématique
+#
+# Intelligent batch documentation at the end of sessions.
+#
+# Features:
+# - CHANGELOG.md generation (keep-a-changelog format)
+# - Session summaries with context
+# - PROJECT-INDEX.md auto-updates
+# - Commit message suggestions
+# - Notion sync integration
+#
+# Principle: "Document intelligently" - Batch, not real-time
+#
+# Author: ClaudeCodeChampion Team
+# Date: 2025-11-13
+
+# =============================================================================
+# Changelog Format (keep-a-changelog.com)
+# =============================================================================
+
+changelog_format: "keep-a-changelog"
+changelog_file: "CHANGELOG.md"
+
+sections:
+  - name: "Added"
+    emoji: "➕"
+    trigger_keywords:
+      - "create"
+      - "add"
+      - "new"
+      - "implement"
+      - "feat"
+    description: "New features or capabilities"
+
+  - name: "Changed"
+    emoji: "🔄"
+    trigger_keywords:
+      - "update"
+      - "modify"
+      - "refactor"
+      - "enhance"
+      - "improve"
+      - "change"
+    description: "Changes to existing functionality"
+
+  - name: "Fixed"
+    emoji: "🐛"
+    trigger_keywords:
+      - "fix"
+      - "bug"
+      - "resolve"
+      - "patch"
+      - "correct"
+    description: "Bug fixes"
+
+  - name: "Removed"
+    emoji: "➖"
+    trigger_keywords:
+      - "delete"
+      - "remove"
+      - "deprecate"
+    description: "Removed features or files"
+
+  - name: "Security"
+    emoji: "🔒"
+    trigger_keywords:
+      - "security"
+      - "vulnerability"
+      - "cve"
+    description: "Security-related changes"
+
+# =============================================================================
+# Session Summary Triggers
+# =============================================================================
+
+session_summary_triggers:
+  # Create session summary if:
+  changes_count_min: 5           # 5+ file changes
+  strategic_changes: true        # Any strategic change (new protocol, major refactor)
+  commits_count_min: 3           # 3+ commits
+  duration_min_hours: 2.0        # Session lasted 2+ hours
+  todos_completed_min: 3         # 3+ todos completed
+
+strategic_change_patterns:
+  - "protocol"
+  - "architecture"
+  - "major refactor"
+  - "breaking change"
+  - "migration"
+  - "infrastructure"
+
+# =============================================================================
+# PROJECT-INDEX Update Triggers
+# =============================================================================
+
+project_index_update_triggers:
+  new_system_created: true       # Always update if new system
+  system_deleted: true           # Always update if system removed
+  system_status_changed: true    # Status changed (active → deprecated)
+  major_version_bump: true       # Major version changes
+
+# =============================================================================
+# Automation Settings
+# =============================================================================
+
+automation:
+  batch_mode: true                # Batch at end of session (not real-time)
+  auto_commit_suggest: true       # Suggest git commit message
+  sync_notion: false              # Sync to Notion (disabled by default)
+  interactive: true               # Ask for confirmation before changes
+
+# Session summary settings
+session_summaries:
+  directory: "session-summaries"
+  filename_format: "{date}-session-{number}-{topic}.md"
+  include_git_diff: true
+  include_todos: true
+  include_mem0_context: true
+
+# Commit message generation
+commit_messages:
+  format: "conventional_commits"  # conventional_commits or keep-a-changelog
+  max_length: 72                  # Subject line max length
+  include_coauthors: true         # Include Co-Authored-By
+  include_claude_credit: true     # Add Claude Code attribution
+
+# Notion integration (optional)
+notion:
+  enabled: false
+  database_id: null
+  auto_sync_on_session_close: false
+  sync_types:
+    - "session_summary"
+    - "changelog_entry"
+    - "project_index_update"
+
+# =============================================================================
+# Analysis Settings
+# =============================================================================
+
+analysis:
+  # File change detection
+  ignore_patterns:
+    - "*.pyc"
+    - "__pycache__"
+    - ".DS_Store"
+    - "*.log"
+    - ".mem0/backups/*"
+    - ".backups/*"
+
+  # Significant change thresholds
+  significant_change_lines: 50    # 50+ lines changed = significant
+  major_refactor_lines: 200       # 200+ lines changed = major refactor
+
+  # Todo analysis
+  todo_sources:
+    - "TODO.md"
+    - ".mem0/todos.json"
+    - "session todos"  # From mem0
+
+  # Git analysis
+  git:
+    analyze_commits: true
+    analyze_diffs: true
+    include_unstaged: true
+
+# =============================================================================
+# Output Templates
+# =============================================================================
+
+templates:
+  changelog_entry: |
+    ## [{date}]
+
+    {sections}
+
+    **Session Duration:** {duration}
+    **Commits:** {commits_count}
+
+  session_summary: |
+    # Session Summary: {date} - {topic}
+
+    **Duration:** {duration}
+    **Completed Todos:** {todos_count}
+    **Files Modified:** {files_count}
+    **Commits:** {commits_count}
+
+    ## 📋 Completed Todos
+
+    {todos}
+
+    ## 📝 Changes
+
+    {changes}
+
+    ## 🔧 Technical Details
+
+    {technical_details}
+
+    ## 💡 Notes
+
+    {notes}
+
+  commit_message: |
+    {type}: {subject}
+
+    {body}
+
+    🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+    Co-Authored-By: Claude <noreply@anthropic.com>
+
+# =============================================================================
+# Notification Settings
+# =============================================================================
+
+notifications:
+  enabled: true
+  tts_enabled: true  # Text-to-speech notifications
+  messages:
+    session_ending: "Session ending. Run @session-manager to document changes."
+    changelog_updated: "CHANGELOG.md updated with {entries_count} entries."
+    summary_created: "Session summary created: {filename}"
+    commit_suggested: "Commit message ready. Review and commit when ready."

@@ -1,0 +1,86 @@
+# Cache Manager Configuration
+# Version: 1.0.0
+
+# Global cache settings
+global:
+  enabled: true
+  stats_emit_interval: 60  # seconds (emit stats every minute)
+  log_level: "INFO"
+
+# Per-cache configuration
+caches:
+  memories:
+    max_size: 500
+    ttl_seconds: 300  # 5 minutes
+    enabled: true
+    description: "Individual memory objects"
+
+  search:
+    max_size: 200
+    ttl_seconds: 180  # 3 minutes
+    enabled: true
+    description: "Search query results"
+
+  tags:
+    max_size: 1000
+    ttl_seconds: 600  # 10 minutes
+    enabled: true
+    description: "Memory tags"
+
+  batch_tags:
+    max_size: 2000
+    ttl_seconds: 600  # 10 minutes
+    enabled: true
+    description: "Batch tag operations"
+
+  metadata:
+    max_size: 100
+    ttl_seconds: 300  # 5 minutes
+    enabled: true
+    description: "Memory metadata"
+
+# Invalidation strategy
+invalidation:
+  # Auto-invalidate on events
+  auto_invalidate: true
+
+  # Which caches to invalidate for each event
+  event_mapping:
+    "memory.added":
+      - search
+      - tags
+      - batch_tags
+
+    "memory.updated":
+      - search
+      - tags
+      - batch_tags
+      - memories
+
+    "memory.deleted":
+      - all
+
+    "memory.tag_added":
+      - tags
+      - batch_tags
+      - search
+
+    "memory.tag_removed":
+      - tags
+      - batch_tags
+      - search
+
+# Performance monitoring (P6 integration)
+monitoring:
+  enabled: true
+  warn_on_low_hit_rate: 0.5  # Warn if hit rate < 50%
+  warn_on_high_evictions: 100  # Warn if evictions > 100/min
+  adaptive_tuning: false  # P6 feature: auto-adjust cache sizes (future)
+
+# Event emission settings
+events:
+  emit_on_hit: false  # Don't emit event on every hit (too noisy)
+  emit_on_miss: false  # Don't emit event on every miss
+  emit_on_invalidate: true  # Emit when cache is invalidated
+  emit_on_clear: true  # Emit when cache is cleared
+  emit_stats_interval: 60  # Emit stats every 60 seconds

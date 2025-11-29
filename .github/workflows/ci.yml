@@ -1,0 +1,196 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+jobs:
+  lint:
+    name: Code Quality Check
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.9
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.9'
+        cache: 'pip'
+
+    - name: Install linting dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install flake8 black isort
+
+    - name: Run Black formatter check
+      run: |
+        black --check --line-length 120 mem0_bridge.py tag_manager.py auto_tag_memories.py || true
+
+    - name: Run isort import check
+      run: |
+        isort --check-only --profile black mem0_bridge.py tag_manager.py auto_tag_memories.py || true
+
+    - name: Run flake8 linter
+      run: |
+        # Stop the build if there are Python syntax errors or undefined names
+        flake8 mem0_bridge.py tag_manager.py auto_tag_memories.py --count --select=E9,F63,F7,F82 --show-source --statistics
+        # Exit-zero treats all errors as warnings
+        flake8 mem0_bridge.py tag_manager.py auto_tag_memories.py --count --exit-zero --max-complexity=10 --max-line-length=120 --statistics
+
+  test-unit:
+    name: Unit Tests (Python 3.9)
+    runs-on: ubuntu-latest
+    needs: lint
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.9
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.9'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+
+    - name: Run unit tests with coverage
+      run: |
+        pytest tests/test_mem0_bridge.py tests/test_tag_manager.py -v --cov=. --cov-report=xml --cov-report=term
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v4
+      with:
+        files: ./coverage.xml
+        flags: unittests
+        name: codecov-umbrella
+        fail_ci_if_error: false
+      env:
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  test-integration:
+    name: Integration Tests (with VPS)
+    runs-on: ubuntu-latest
+    needs: test-unit
+    continue-on-error: true  # Don't fail if VPS is unreachable
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.9
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.9'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+
+    - name: Check VPS connectivity
+      run: |
+        curl -f http://31.220.104.244:8081/health || echo "VPS not accessible, tests may fail"
+
+    - name: Run integration tests
+      run: |
+        pytest tests/test_integration_api.py -v --tb=short
+      env:
+        MEM0_API_URL: http://31.220.104.244:8081
+
+  test-mcp:
+    name: MCP Tests (Python 3.10+)
+    runs-on: ubuntu-latest
+    needs: test-unit
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.10
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+        cache: 'pip'
+
+    - name: Install uv package manager
+      run: |
+        curl -LsSf https://astral.sh/uv/install.sh | sh
+        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+    - name: Install MCP dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+        uv pip install mcp pytest-asyncio --system
+
+    - name: Run MCP tests
+      run: |
+        pytest tests/test_mcp_server.py -v --tb=short
+
+  coverage-report:
+    name: Generate Coverage Report
+    runs-on: ubuntu-latest
+    needs: [test-unit, test-integration, test-mcp]
+    if: always()
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.9
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.9'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+
+    - name: Run all tests with coverage
+      run: |
+        ./test_all.sh full
+
+    - name: Generate coverage badge
+      run: |
+        coverage report --format=markdown > coverage_report.md
+        cat coverage_report.md
+
+    - name: Upload coverage artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-report
+        path: |
+          htmlcov/
+          coverage.xml
+          coverage_report.md
+
+  build-status:
+    name: Build Status Summary
+    runs-on: ubuntu-latest
+    needs: [lint, test-unit, test-integration, test-mcp, coverage-report]
+    if: always()
+
+    steps:
+    - name: Check build status
+      run: |
+        echo "🏗️  Build Summary"
+        echo "================"
+        echo "Lint: ${{ needs.lint.result }}"
+        echo "Unit Tests: ${{ needs.test-unit.result }}"
+        echo "Integration Tests: ${{ needs.test-integration.result }}"
+        echo "MCP Tests: ${{ needs.test-mcp.result }}"
+        echo "Coverage Report: ${{ needs.coverage-report.result }}"
+
+        if [ "${{ needs.test-unit.result }}" != "success" ]; then
+          echo "❌ Build failed!"
+          exit 1
+        else
+          echo "✅ Build successful!"
+        fi

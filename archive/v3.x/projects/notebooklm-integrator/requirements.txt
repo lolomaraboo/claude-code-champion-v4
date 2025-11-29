@@ -1,0 +1,15 @@
+# NotebookLM Integrator Dependencies
+
+# Core dependencies
+click>=8.0
+rich>=10.0
+beautifulsoup4>=4.13.0
+pyyaml>=5.4
+
+# HTML parsing
+lxml>=4.9.0
+html5lib>=1.1
+
+# Optional: for enhanced analysis
+# transformers>=4.30.0  # For NLP-based analysis
+# openai>=1.0.0  # For LLM-based analysis

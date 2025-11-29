@@ -1,0 +1,58 @@
+database:
+  path: ../../.mem0/ideas.db
+  backup_interval_days: 7
+  auto_cleanup_days: 365
+workflow:
+  default_status: inbox
+  default_priority: medium
+  auto_promote_enabled: true
+  auto_promote_votes: 5
+  kanban_columns:
+  - inbox
+  - backlog
+  - todo
+  - in-progress
+  - done
+  auto_archive_completed_days: 90
+classification:
+  enabled: true
+  auto_classify: true
+  suggest_tags: true
+  estimate_complexity: true
+duplicate_detection:
+  enabled: true
+  threshold: 0.15
+  algorithm: jaccard
+  check_on_create: true
+  warn_only: false
+events:
+  enabled: true
+  emit_on_create: true
+  emit_on_update: true
+  emit_on_delete: true
+  emit_on_search: true
+notion:
+  enabled: false
+  database_id: ''
+  sync_interval_minutes: 15
+  bidirectional: true
+export:
+  auto_export: true
+  format: markdown
+  path: IDEAS.md
+  include_archived: false
+  group_by: status
+display:
+  default_limit: 50
+  use_emoji: true
+  date_format: '%Y-%m-%d %H:%M'
+  theme:
+    high_priority: red
+    medium_priority: yellow
+    low_priority: green
+    done_status: green
+    inbox_status: blue
+advanced:
+  debug: false
+  fts_ranking: bm25
+  max_related_ideas: 5

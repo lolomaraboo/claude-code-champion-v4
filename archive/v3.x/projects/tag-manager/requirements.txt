@@ -1,0 +1,15 @@
+# Tag Manager Dependencies
+# Version: 2.0.0
+
+# CLI
+click>=8.0.0
+
+# YAML configuration
+pyyaml>=6.0.0
+
+# Testing (dev)
+pytest>=7.0.0
+pytest-cov>=4.0.0
+
+# Note: Stdlib only for core functionality!
+# click and pyyaml are the only external dependencies

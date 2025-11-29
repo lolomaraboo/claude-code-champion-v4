@@ -1,0 +1,496 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Chantier Studio Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1><i class="bi bi-speedometer2"></i> Dashboard</h1>
+            <p class="text-muted">Vue d'ensemble du projet: <strong>{{ stats.project_name }}</strong></p>
+        </div>
+        <div>
+            <a href="/export/project/pdf" class="btn btn-danger" title="Télécharger le rapport PDF">
+                <i class="bi bi-file-earmark-pdf"></i> Rapport PDF
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Statistiques principales -->
+<div class="row">
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">Tâches</h6>
+                        <h3 class="mb-0">{{ stats.completed_tasks }}/{{ stats.total_tasks }}</h3>
+                        <small class="text-success">{{ "%.1f"|format(stats.progress) }}% complété</small>
+                    </div>
+                    <div class="fs-1 text-primary">
+                        <i class="bi bi-list-task"></i>
+                    </div>
+                </div>
+                <div class="progress mt-3" style="height: 5px;">
+                    <div class="progress-bar bg-primary" role="progressbar"
+                         style="width: {{ stats.progress }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card warning">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">Budget</h6>
+                        <h3 class="mb-0">{{ stats.total_budget_items }}</h3>
+                        <small class="text-muted">lignes</small>
+                    </div>
+                    <div class="fs-1 text-warning">
+                        <i class="bi bi-wallet2"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card success">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">Matériaux</h6>
+                        <h3 class="mb-0">{{ stats.total_materials }}</h3>
+                        <small class="text-muted">articles</small>
+                    </div>
+                    <div class="fs-1 text-success">
+                        <i class="bi bi-boxes"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">Checklist</h6>
+                        <h3 class="mb-0">{{ stats.checklist_completed }}/{{ stats.checklist_items }}</h3>
+                        <small class="text-success">{{ "%.1f"|format(stats.checklist_progress) }}%</small>
+                    </div>
+                    <div class="fs-1 text-info">
+                        <i class="bi bi-check2-square"></i>
+                    </div>
+                </div>
+                <div class="progress mt-3" style="height: 5px;">
+                    <div class="progress-bar bg-info" role="progressbar"
+                         style="width: {{ stats.checklist_progress }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if current_user.role == 'ADMIN' %}
+<!-- Panneau de Notifications (Admin uniquement) -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card border-primary">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-bell"></i> Notifications & Alertes</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">Gérez les notifications automatiques et testez le système d'emails.</p>
+
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6><i class="bi bi-envelope-check"></i> Test Email</h6>
+                        <p class="small">Envoyez un email de test à votre adresse (<strong>{{ current_user.email }}</strong>)</p>
+                        <button class="btn btn-sm btn-outline-primary" onclick="sendTestEmail()">
+                            <i class="bi bi-send"></i> Envoyer email de test
+                        </button>
+                    </div>
+
+                    <div class="col-md-6">
+                        <h6><i class="bi bi-bell-fill"></i> Vérifier les alertes</h6>
+                        <p class="small">Déclenche la vérification manuelle des alertes (tâches, stock, budget)</p>
+                        <button class="btn btn-sm btn-outline-success" onclick="checkNotifications()">
+                            <i class="bi bi-search"></i> Vérifier maintenant
+                        </button>
+                    </div>
+                </div>
+
+                <div id="notificationResult" class="mt-3" style="display: none;">
+                    <div class="alert" role="alert"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Graphiques Analytics -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h6 class="mb-0"><i class="bi bi-pie-chart-fill"></i> Tâches par Statut</h6>
+            </div>
+            <div class="card-body">
+                <canvas id="tasksStatusChart" style="max-height: 250px;"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header bg-warning text-dark">
+                <h6 class="mb-0"><i class="bi bi-bar-chart-fill"></i> Tâches par Priorité</h6>
+            </div>
+            <div class="card-body">
+                <canvas id="tasksPriorityChart" style="max-height: 250px;"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h6 class="mb-0"><i class="bi bi-wallet2"></i> Budget par Catégorie</h6>
+            </div>
+            <div class="card-body">
+                <canvas id="budgetCategoryChart" style="max-height: 250px;"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Informations projet -->
+{% if config %}
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-info-circle"></i> Informations Projet</h5>
+            </div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-5">Nom du projet:</dt>
+                    <dd class="col-sm-7">{{ config.project_name }}</dd>
+
+                    <dt class="col-sm-5">Description:</dt>
+                    <dd class="col-sm-7">{{ config.project_description or '-' }}</dd>
+
+                    <dt class="col-sm-5">Chef de projet:</dt>
+                    <dd class="col-sm-7">{{ config.project_manager or '-' }}</dd>
+
+                    <dt class="col-sm-5">Statut:</dt>
+                    <dd class="col-sm-7">
+                        <span class="badge bg-primary">{{ config.status }}</span>
+                    </dd>
+
+                    <dt class="col-sm-5">Budget total:</dt>
+                    <dd class="col-sm-7">
+                        {% if config.total_budget %}
+                            <strong>{{ "%.2f"|format(config.total_budget) }} €</strong>
+                        {% else %}
+                            <span class="text-muted">Non configuré</span>
+                        {% endif %}
+                    </dd>
+
+                    <dt class="col-sm-5">Date de début:</dt>
+                    <dd class="col-sm-7">{{ config.start_date.strftime('%d/%m/%Y') if config.start_date else '-' }}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0"><i class="bi bi-activity"></i> Activité Récente</h5>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle"></i>
+                    Consultez les différentes sections pour voir le détail de vos données.
+                </div>
+                <div class="d-grid gap-2">
+                    <a href="/tasks" class="btn btn-outline-primary">
+                        <i class="bi bi-list-task"></i> Voir les tâches
+                    </a>
+                    <a href="/budget" class="btn btn-outline-warning">
+                        <i class="bi bi-wallet2"></i> Voir le budget
+                    </a>
+                    <a href="/journal" class="btn btn-outline-info">
+                        <i class="bi bi-journal-text"></i> Voir le journal
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+// Envoyer un email de test
+function sendTestEmail() {
+    const btn = event.target;
+    const originalText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Envoi...';
+
+    fetch('/notifications/test-email', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        showNotificationResult(data.success, data.message || data.error);
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+    })
+    .catch(error => {
+        showNotificationResult(false, 'Erreur: ' + error.message);
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+    });
+}
+
+// Vérifier les notifications
+function checkNotifications() {
+    const btn = event.target;
+    const originalText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Vérification...';
+
+    fetch('/notifications/check', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const summary = data.summary;
+            const message = `
+                <strong>Vérification terminée :</strong><br>
+                - ${summary.task_reminders} rappel(s) de tâches envoyé(s)<br>
+                - ${summary.stock_alerts} alerte(s) de stock envoyée(s)<br>
+                - ${summary.budget_alerts} alerte(s) budgétaire(s) envoyée(s)<br>
+                <strong>Total : ${summary.total} notification(s)</strong>
+            `;
+            showNotificationResult(true, message);
+        } else {
+            showNotificationResult(false, data.message || 'Erreur inconnue');
+        }
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+    })
+    .catch(error => {
+        showNotificationResult(false, 'Erreur: ' + error.message);
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+    });
+}
+
+// Afficher le résultat
+function showNotificationResult(success, message) {
+    const resultDiv = document.getElementById('notificationResult');
+    const alertDiv = resultDiv.querySelector('.alert');
+
+    alertDiv.className = 'alert ' + (success ? 'alert-success' : 'alert-danger');
+    alertDiv.innerHTML = message;
+    resultDiv.style.display = 'block';
+
+    // Masquer automatiquement après 10 secondes
+    setTimeout(() => {
+        resultDiv.style.display = 'none';
+    }, 10000);
+}
+
+// =====================================
+// Graphiques Chart.js
+// =====================================
+
+// Attendre que Chart.js soit chargé
+document.addEventListener('DOMContentLoaded', function() {
+    // Vérifier que Chart.js est disponible
+    if (typeof Chart === 'undefined') {
+        console.error('Chart.js n\'est pas chargé !');
+        return;
+    }
+
+    // 1. Graphique Tâches par Statut (Pie Chart)
+    const tasksStatusCtx = document.getElementById('tasksStatusChart').getContext('2d');
+    const tasksStatusData = {{ chart_data.tasks_by_status | tojson }};
+
+new Chart(tasksStatusCtx, {
+    type: 'doughnut',
+    data: {
+        labels: Object.keys(tasksStatusData).map(status => {
+            const labels = {
+                'TODO': 'À faire',
+                'IN_PROGRESS': 'En cours',
+                'COMPLETED': 'Terminé',
+                'BLOCKED': 'Bloqué',
+                'CANCELLED': 'Annulé'
+            };
+            return labels[status] || status;
+        }),
+        datasets: [{
+            data: Object.values(tasksStatusData),
+            backgroundColor: [
+                '#6c757d',  // TODO - gris
+                '#0dcaf0',  // IN_PROGRESS - cyan
+                '#198754',  // COMPLETED - vert
+                '#dc3545',  // BLOCKED - rouge
+                '#6c757d'   // CANCELLED - gris
+            ],
+            borderWidth: 2,
+            borderColor: '#fff'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: {
+                position: 'bottom',
+                labels: {
+                    boxWidth: 12,
+                    font: {
+                        size: 11
+                    }
+                }
+            },
+            tooltip: {
+                callbacks: {
+                    label: function(context) {
+                        const label = context.label || '';
+                        const value = context.parsed || 0;
+                        const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                        const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                        return `${label}: ${value} (${percentage}%)`;
+                    }
+                }
+            }
+        }
+    }
+});
+
+// 2. Graphique Tâches par Priorité (Bar Chart)
+const tasksPriorityCtx = document.getElementById('tasksPriorityChart').getContext('2d');
+const tasksPriorityData = {{ chart_data.tasks_by_priority | tojson }};
+
+new Chart(tasksPriorityCtx, {
+    type: 'bar',
+    data: {
+        labels: Object.keys(tasksPriorityData),
+        datasets: [{
+            label: 'Nombre de tâches',
+            data: Object.values(tasksPriorityData),
+            backgroundColor: [
+                '#dc3545',  // Critique - rouge
+                '#fd7e14',  // Haute - orange
+                '#ffc107',  // Moyenne - jaune
+                '#20c997',  // Basse - teal
+                '#6c757d'   // Optionnelle - gris
+            ],
+            borderWidth: 1,
+            borderColor: '#fff'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    stepSize: 1
+                }
+            }
+        },
+        plugins: {
+            legend: {
+                display: false
+            }
+        }
+    }
+});
+
+// 3. Graphique Budget par Catégorie (Grouped Bar Chart)
+const budgetCategoryCtx = document.getElementById('budgetCategoryChart').getContext('2d');
+const budgetCategoryData = {{ chart_data.budget_by_category | tojson }};
+
+const budgetCategories = Object.keys(budgetCategoryData);
+const estimatedValues = budgetCategories.map(cat => budgetCategoryData[cat].estimated);
+const actualValues = budgetCategories.map(cat => budgetCategoryData[cat].actual);
+
+new Chart(budgetCategoryCtx, {
+    type: 'bar',
+    data: {
+        labels: budgetCategories.map(cat => cat.length > 15 ? cat.substring(0, 15) + '...' : cat),
+        datasets: [{
+            label: 'Estimé',
+            data: estimatedValues,
+            backgroundColor: '#0dcaf0',
+            borderWidth: 1,
+            borderColor: '#fff'
+        }, {
+            label: 'Réel',
+            data: actualValues,
+            backgroundColor: '#198754',
+            borderWidth: 1,
+            borderColor: '#fff'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    callback: function(value) {
+                        return value.toLocaleString('fr-FR') + ' €';
+                    }
+                }
+            }
+        },
+        plugins: {
+            legend: {
+                position: 'bottom',
+                labels: {
+                    boxWidth: 12,
+                    font: {
+                        size: 11
+                    }
+                }
+            },
+            tooltip: {
+                callbacks: {
+                    label: function(context) {
+                        const label = context.dataset.label || '';
+                        const value = context.parsed.y || 0;
+                        return `${label}: ${value.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €`;
+                    }
+                }
+            }
+        }
+    }
+});
+
+}); // Fin DOMContentLoaded
+</script>
+
+{% endblock %}

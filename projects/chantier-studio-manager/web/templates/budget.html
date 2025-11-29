@@ -1,0 +1,359 @@
+{% extends "base.html" %}
+
+{% block title %}Budget - Chantier Studio Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1><i class="bi bi-wallet2"></i> Gestion du Budget</h1>
+            <p class="text-muted">Suivi des dépenses et du budget</p>
+        </div>
+        <div>
+            <a href="/export/budget/excel" class="btn btn-success me-2" title="Exporter vers Excel">
+                <i class="bi bi-file-earmark-excel"></i> Excel
+            </a>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newBudgetModal">
+                <i class="bi bi-plus-circle"></i> Nouvel item
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Nouvel item budget -->
+<div class="modal fade" id="newBudgetModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-plus-circle"></i> Créer un item budget</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="newBudgetForm">
+                    <div class="mb-3">
+                        <label class="form-label">Catégorie *</label>
+                        <select class="form-select" id="budgetCategory" required>
+                            <option value="">Sélectionner...</option>
+                            <option value="Matériaux">Matériaux</option>
+                            <option value="Main d'œuvre">Main d'œuvre</option>
+                            <option value="Équipement">Équipement</option>
+                            <option value="Permis et autorisations">Permis et autorisations</option>
+                            <option value="Imprévus">Imprévus</option>
+                            <option value="Autre">Autre</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description *</label>
+                        <input type="text" class="form-control" id="budgetDescription" required>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Coût estimé (€) *</label>
+                            <input type="number" class="form-control" id="budgetEstimated" step="0.01" min="0" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Coût réel (€)</label>
+                            <input type="number" class="form-control" id="budgetActual" step="0.01" min="0">
+                        </div>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="budgetPaid">
+                        <label class="form-check-label" for="budgetPaid">
+                            Payé
+                        </label>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="createBudgetItem()">Créer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Résumé du budget -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <h6 class="text-muted mb-1">Budget Total</h6>
+                {% if summary.total_budget %}
+                    <h4 class="mb-0">{{ "%.2f"|format(summary.total_budget) }} €</h4>
+                {% else %}
+                    <h4 class="mb-0 text-muted">Non configuré</h4>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card warning">
+            <div class="card-body">
+                <h6 class="text-muted mb-1">Coût Estimé</h6>
+                <h4 class="mb-0">{{ "%.2f"|format(summary.total_estimated) }} €</h4>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card {% if summary.total_actual > summary.total_estimated %}danger{% else %}success{% endif %}">
+            <div class="card-body">
+                <h6 class="text-muted mb-1">Coût Réel</h6>
+                <h4 class="mb-0">{{ "%.2f"|format(summary.total_actual) }} €</h4>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card stat-card {% if summary.variance > 0 %}danger{% else %}success{% endif %}">
+            <div class="card-body">
+                <h6 class="text-muted mb-1">Variance</h6>
+                <h4 class="mb-0">
+                    {% if summary.variance > 0 %}+{% endif %}{{ "%.2f"|format(summary.variance) }} €
+                </h4>
+                <small class="{% if summary.variance > 0 %}text-danger{% else %}text-success{% endif %}">
+                    {{ "%.1f"|format(summary.variance_percent) }}%
+                </small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Liste des lignes de budget -->
+<div class="card">
+    <div class="card-header bg-primary text-white">
+        <h5 class="mb-0">Lignes de Budget</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 50px;">#</th>
+                        <th>Catégorie</th>
+                        <th>Description</th>
+                        <th style="width: 120px;">Estimé</th>
+                        <th style="width: 120px;">Réel</th>
+                        <th style="width: 80px;">Payé</th>
+                        <th>Fournisseur</th>
+                        <th style="width: 80px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr data-item-id="{{ item.id }}">
+                        <td class="text-muted">{{ item.id }}</td>
+                        <td class="editable-cell" data-field="category" data-value="{{ item.category }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            <span class="badge bg-info">{{ item.category }}</span>
+                        </td>
+                        <td class="editable-cell" data-field="description" style="cursor: pointer;" title="Cliquer pour éditer">{{ item.description }}</td>
+                        <td class="editable-cell text-end" data-field="estimated_cost" data-value="{{ item.estimated_cost }}" style="cursor: pointer;" title="Cliquer pour éditer">{{ "%.2f"|format(item.estimated_cost) }} €</td>
+                        <td class="editable-cell text-end {% if item.actual_cost > item.estimated_cost %}text-danger{% endif %}" data-field="actual_cost" data-value="{{ item.actual_cost or '0' }}" style="cursor: pointer;" title="Cliquer pour éditer">
+                            {% if item.actual_cost > 0 %}
+                                {{ "%.2f"|format(item.actual_cost) }} €
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell text-center" data-field="paid" data-value="{{ 'true' if item.paid else 'false' }}" style="cursor: pointer;" title="Cliquer pour changer">
+                            {% if item.paid %}
+                                <span class="text-success"><i class="bi bi-check-circle-fill"></i></span>
+                            {% else %}
+                                <span class="text-warning"><i class="bi bi-clock"></i></span>
+                            {% endif %}
+                        </td>
+                        <td class="editable-cell" data-field="supplier" style="cursor: pointer;" title="Cliquer pour éditer">{{ item.supplier or '-' }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="deleteBudgetItem({{ item.id }})" title="Supprimer">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if not items %}
+<div class="alert alert-info mt-3">
+    <i class="bi bi-info-circle"></i> Aucune ligne de budget pour le moment.
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function createBudgetItem() {
+    const category = document.getElementById('budgetCategory').value;
+    const description = document.getElementById('budgetDescription').value;
+    const estimated = parseFloat(document.getElementById('budgetEstimated').value);
+    const actual = document.getElementById('budgetActual').value;
+    const paid = document.getElementById('budgetPaid').checked;
+
+    if (!category || !description || !estimated) {
+        alert('Veuillez remplir tous les champs requis');
+        return;
+    }
+
+    fetch('/api/budget', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            category: category,
+            description: description,
+            estimated_cost: estimated,
+            actual_cost: actual ? parseFloat(actual) : null,
+            paid: paid
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Fermer le modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('newBudgetModal'));
+            modal.hide();
+
+            // Reset form
+            document.getElementById('newBudgetForm').reset();
+
+            // Le WebSocket va rafraîchir la page automatiquement
+            console.log('Budget item created:', data.id);
+        } else {
+            alert('Erreur lors de la création');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+function deleteBudgetItem(itemId) {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer cette ligne de budget ?')) {
+        return;
+    }
+
+    fetch(`/api/budget/${itemId}`, {
+        method: 'DELETE'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            console.log('Budget item deleted:', itemId);
+            // Le WebSocket va rafraîchir la page automatiquement
+        } else {
+            alert('Erreur lors de la suppression');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Erreur de connexion');
+    });
+}
+
+// ========== Édition inline ==========
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.editable-cell').forEach(cell => {
+        cell.addEventListener('click', function(e) {
+            if (this.querySelector('input, select')) return;
+
+            const itemId = this.closest('tr').dataset.itemId;
+            const field = this.dataset.field;
+            const currentValue = this.dataset.value || this.textContent.trim().replace(' €', '').replace('-', '');
+            const originalContent = this.innerHTML;
+
+            let input;
+            if (field === 'category') {
+                input = document.createElement('select');
+                input.className = 'form-select form-select-sm';
+                input.innerHTML = `
+                    <option value="Matériel">Matériel</option>
+                    <option value="Main d'œuvre">Main d'œuvre</option>
+                    <option value="Équipement">Équipement</option>
+                    <option value="Services">Services</option>
+                    <option value="Autre">Autre</option>
+                `;
+                input.value = currentValue;
+            } else if (field === 'paid') {
+                input = document.createElement('select');
+                input.className = 'form-select form-select-sm';
+                input.innerHTML = `
+                    <option value="false">Non payé</option>
+                    <option value="true">Payé</option>
+                `;
+                input.value = currentValue;
+            } else if (field === 'estimated_cost' || field === 'actual_cost') {
+                input = document.createElement('input');
+                input.type = 'number';
+                input.className = 'form-control form-control-sm';
+                input.value = currentValue;
+                input.step = '0.01';
+                input.min = '0';
+            } else {
+                input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'form-control form-control-sm';
+                input.value = currentValue;
+            }
+
+            this.innerHTML = '';
+            this.appendChild(input);
+            input.focus();
+
+            const saveEdit = () => {
+                let newValue = input.value;
+                this.innerHTML = originalContent;
+
+                const updateData = {};
+                if (field === 'paid') {
+                    updateData[field] = newValue === 'true';
+                } else if (field === 'estimated_cost' || field === 'actual_cost') {
+                    updateData[field] = parseFloat(newValue) || 0;
+                } else {
+                    updateData[field] = newValue || null;
+                }
+
+                fetch(`/api/budget/${itemId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(updateData)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        this.style.backgroundColor = '#d4edda';
+                        setTimeout(() => { this.style.backgroundColor = ''; }, 1000);
+                        console.log('Budget item updated:', itemId, field, newValue);
+                    } else {
+                        alert('Erreur lors de la mise à jour');
+                        this.innerHTML = originalContent;
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Erreur de connexion');
+                    this.innerHTML = originalContent;
+                });
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    this.innerHTML = originalContent;
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    saveEdit();
+                }
+            });
+
+            input.addEventListener('blur', saveEdit);
+        });
+    });
+});
+</script>
+{% endblock %}

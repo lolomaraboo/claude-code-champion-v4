@@ -1,0 +1,194 @@
+# Protocol 6: Adaptive Protocols Configuration
+# Auto-learns from workflow patterns and suggests protocol improvements
+
+# ============================================================================
+# Analysis Windows (Multi-Level)
+# ============================================================================
+analysis_windows:
+  short_term:
+    sessions: 5           # Last 5 sessions (~1-2 weeks)
+    purpose: "Detect recent workflow changes and new habits"
+    weight: 0.4           # 40% influence on final decision
+
+  medium_term:
+    sessions: 20          # Last 20 sessions (~1 month)
+    purpose: "Detect stable patterns and trends"
+    weight: 0.4           # 40% influence on final decision
+
+  long_term:
+    sessions: 50          # Last 50 sessions (~2-3 months)
+    purpose: "Detect deep patterns and team culture"
+    weight: 0.2           # 20% influence on final decision
+    enabled: true         # Set false for new projects
+
+# Default analysis window (when using single window mode)
+default_analysis_window: 5
+
+# Frequency: Trigger analysis every N sessions
+analysis_frequency: 5
+
+# ============================================================================
+# Pattern Detection Thresholds
+# ============================================================================
+pattern_detection:
+  # Existing protocol improvements
+  rollback_threshold: 2           # 2+ rollbacks → Suggest stricter P3
+  duplication_threshold: 1        # 1+ duplication → Suggest P4 review
+  undocumented_threshold: 3       # 3+ undocumented sessions → Suggest P5 automation
+  critical_file_changes: 3        # 3+ critical file modifications without tests
+
+  # Novel pattern detection (for new protocols)
+  novel_pattern_threshold: 0.6    # 60% of sessions show same pattern
+  min_occurrences: 3              # Pattern must appear 3+ times
+
+  # Pattern categories to watch
+  categories:
+    - name: "security"
+      keywords: ["security", "vulnerability", "XSS", "SQL injection", "OWASP", "CVE", "exploit"]
+      min_confidence: 75
+
+    - name: "performance"
+      keywords: ["benchmark", "profile", "performance", "optimization", "speed", "memory"]
+      min_confidence: 70
+
+    - name: "testing"
+      keywords: ["test coverage", "integration test", "e2e test", "TDD", "pytest"]
+      min_confidence: 80
+
+    - name: "backup_recovery"
+      keywords: ["backup", "restore", "snapshot", "rollback", "recovery"]
+      min_confidence: 75
+
+    - name: "deployment"
+      keywords: ["deploy", "release", "CI/CD", "docker", "kubernetes"]
+      min_confidence: 70
+
+    - name: "code_quality"
+      keywords: ["lint", "format", "code review", "refactor", "technical debt"]
+      min_confidence: 75
+
+# ============================================================================
+# Confidence Scoring
+# ============================================================================
+confidence_levels:
+  high:
+    threshold: 80         # >80% confidence
+    action: "auto_suggest"
+    priority: "immediate"
+
+  medium:
+    threshold: 60         # 60-80% confidence
+    action: "suggest_with_warning"
+    priority: "review_recommended"
+
+  low:
+    threshold: 40         # 40-60% confidence
+    action: "log_only"
+    priority: "monitor"
+
+  very_low:
+    threshold: 0          # <40% confidence
+    action: "ignore"
+    priority: "noise"
+
+# Confidence calculation weights
+confidence_weights:
+  frequency: 0.4          # How often pattern occurs
+  consistency: 0.3        # How stable pattern is across windows
+  impact: 0.2             # Potential impact (rollbacks, bugs, etc.)
+  recency: 0.1            # How recent is the pattern
+
+# ============================================================================
+# Storage & mem0 Integration
+# ============================================================================
+storage:
+  # mem0 tags for different types
+  suggestions_tag: "protocol:suggestion"
+  patterns_tag: "workflow:pattern"
+  novel_protocol_tag: "protocol:novel"
+  analysis_tag: "protocol:analysis"
+
+  # Retention
+  retention_days: 90
+  archive_old_suggestions: true
+
+  # Database
+  db_path: ".mem0/adaptive_protocols.db"
+  export_markdown: true
+  export_path: "docs/adaptive-protocols-suggestions.md"
+
+# ============================================================================
+# Suggestion Generation
+# ============================================================================
+suggestion_templates:
+  # Existing protocol improvements
+  stricter_verification:
+    protocol: 3
+    description: "Enable stricter verification for critical files"
+    impact: "Prevents rollbacks and broken deployments"
+    cost: "+2-3 min per commit"
+
+  automated_documentation:
+    protocol: 5
+    description: "Automate documentation workflow"
+    impact: "Ensures all sessions are documented"
+    cost: "+1 min per session"
+
+  enhanced_duplication_check:
+    protocol: 4
+    description: "More aggressive duplicate detection"
+    impact: "Prevents code duplication"
+    cost: "+30 sec before project creation"
+
+  # Novel protocol templates
+  security_review:
+    name: "Security Review Protocol"
+    triggers: ["pre-deploy", "pre-commit"]
+    actions: ["OWASP scan", "secret detection", "dependency audit"]
+
+  performance_tracking:
+    name: "Performance Tracking Protocol"
+    triggers: ["post-commit", "pre-release"]
+    actions: ["benchmark suite", "regression detection", "profiling"]
+
+  backup_automation:
+    name: "Automated Backup Protocol"
+    triggers: ["pre-session-close", "before-critical-change"]
+    actions: ["snapshot creation", "backup validation", "restore test"]
+
+# ============================================================================
+# User Interaction
+# ============================================================================
+interaction:
+  # Auto-apply low-risk suggestions?
+  auto_apply_low_risk: false
+
+  # Show detailed analysis in output?
+  verbose_analysis: true
+
+  # Require confirmation before applying?
+  require_confirmation: true
+
+  # Notification method
+  notification_method: "terminal"  # terminal, notion, email
+
+  # Cooldown between suggestions (don't spam user)
+  suggestion_cooldown_days: 7
+
+# ============================================================================
+# Advanced Settings
+# ============================================================================
+advanced:
+  # Machine learning features (future)
+  enable_ml_predictions: false
+
+  # Team mode (aggregate patterns across team members)
+  team_mode: false
+  team_members: []
+
+  # A/B testing of protocol changes
+  enable_ab_testing: false
+
+  # Rollback protection (undo bad suggestions)
+  enable_rollback: true
+  rollback_retention_days: 30
